@@ -44,6 +44,22 @@ export class InterviewController {
     return this.interviewService.getInterviewResults(user.companyId);
   }
 
+  // GET /interviews/applications/:applicationId/report
+  @Get('applications/:applicationId/report')
+  getApplicationInterviewReport(
+    @User() user: JwtPayload,
+    @Param('applicationId', ParseUUIDPipe) applicationId: string,
+  ) {
+    if (!user.companyId) {
+      throw new BadRequestException('Recruiter must belong to a company');
+    }
+
+    return this.interviewService.getApplicationInterviewReport(
+      user.companyId,
+      applicationId,
+    );
+  }
+
   // POST /interviews/:id/invitations/send
   @Post(':id/invitations/send')
   sendInvitation(

@@ -264,6 +264,174 @@ export class InterviewService {
     };
   }
 
+  // ─────────────────────────────────────────────────────────────────────────────
+  // GET /interviews/applications/:applicationId/report
+  // ─────────────────────────────────────────────────────────────────────────────
+
+  async getApplicationInterviewReport(
+    companyId: string,
+    applicationId: string,
+  ) {
+    if (!companyId) {
+      throw new BadRequestException('Recruiter must belong to a company');
+    }
+
+    const interview = await this.db.interview.findFirst({
+      where: {
+        applicationId,
+        status: InterviewStatus.COMPLETED,
+        application: { companyId },
+      },
+      orderBy: [
+        { submittedAt: 'desc' },
+        { startedAt: 'desc' },
+        { updatedAt: 'desc' },
+      ],
+      select: {
+        id: true,
+        status: true,
+        startedAt: true,
+        submittedAt: true,
+        completedAt: true,
+        evaluationStatus: true,
+        overallScore: true,
+        overallMaxScore: true,
+        overallPercentage: true,
+        overallFeedback: true,
+        recommendation: true,
+        evaluatedAt: true,
+        application: {
+          select: {
+            id: true,
+            appliedAt: true,
+            candidate: {
+              select: {
+                id: true,
+                fullName: true,
+                email: true,
+                phone: true,
+                location: true,
+                linkedinUrl: true,
+                portfolioUrl: true,
+              },
+            },
+            job: {
+              select: {
+                id: true,
+                title: true,
+              },
+            },
+          },
+        },
+        questions: {
+          orderBy: { order: 'asc' },
+          select: {
+            id: true,
+            order: true,
+            category: true,
+            questionText: true,
+            maxScore: true,
+            answer: {
+              select: {
+                answerText: true,
+                transcriptionStatus: true,
+                answeredAt: true,
+                durationSeconds: true,
+                evaluation: {
+                  select: {
+                    status: true,
+                    score: true,
+                    maxScore: true,
+                    percentage: true,
+                    strengths: true,
+                    improvements: true,
+                    feedback: true,
+                    evaluatedAt: true,
+                    criteria: {
+                      select: {
+                        score: true,
+                        maxScore: true,
+                        reason: true,
+                        criterion: {
+                          select: {
+                            criterion: true,
+                            description: true,
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (!interview) {
+      throw new NotFoundException('Completed interview report not found');
+    }
+
+    return {
+      success: true,
+      data: {
+        interviewId: interview.id,
+        applicationId: interview.application.id,
+        job: interview.application.job,
+        candidate: interview.application.candidate,
+        appliedAt: interview.application.appliedAt,
+        status: interview.status,
+        startedAt: interview.startedAt,
+        submittedAt: interview.submittedAt,
+        completedAt: interview.completedAt,
+        evaluationStatus: interview.evaluationStatus,
+        scores: {
+          overallScore: interview.overallScore?.toNumber() ?? null,
+          overallMaxScore: interview.overallMaxScore?.toNumber() ?? null,
+          overallPercentage: interview.overallPercentage?.toNumber() ?? null,
+        },
+        recommendation: interview.recommendation,
+        feedback: interview.overallFeedback,
+        evaluatedAt: interview.evaluatedAt,
+        questions: interview.questions.map((question) => {
+          const evaluation = question.answer?.evaluation;
+
+          return {
+            questionId: question.id,
+            order: question.order,
+            category: question.category,
+            question: question.questionText,
+            answer: question.answer?.answerText ?? null,
+            answerStatus: question.answer?.transcriptionStatus ?? null,
+            answeredAt: question.answer?.answeredAt ?? null,
+            durationSeconds: question.answer?.durationSeconds ?? null,
+            score: {
+              score: evaluation?.score?.toNumber() ?? null,
+              maxScore:
+                evaluation?.maxScore?.toNumber() ??
+                question.maxScore.toNumber(),
+              percentage: evaluation?.percentage?.toNumber() ?? null,
+            },
+            evaluationStatus: evaluation?.status ?? null,
+            feedback: evaluation?.feedback ?? null,
+            strengths: evaluation?.strengths ?? [],
+            improvements: evaluation?.improvements ?? [],
+            evaluatedAt: evaluation?.evaluatedAt ?? null,
+            criteria:
+              evaluation?.criteria.map((criterionResult) => ({
+                criterion: criterionResult.criterion.criterion,
+                description: criterionResult.criterion.description,
+                score: criterionResult.score.toNumber(),
+                maxScore: criterionResult.maxScore.toNumber(),
+                reason: criterionResult.reason,
+              })) ?? [],
+          };
+        }),
+      },
+    };
+  }
+
   // POST /interviews/:id/processing/retry
   async retryFailedAnswerProcessing(companyId: string, interviewId: string) {
     const interview = await this.db.interview.findFirst({
