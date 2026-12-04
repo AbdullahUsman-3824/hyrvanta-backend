@@ -19,8 +19,8 @@ export class CreateUserDto {
   password!: string;
 
   @IsString()
-  @Matches(/^(\+92|0)[0-9]{10}$/, {
-    message: 'phone must be a valid phone number',
+  @Matches(/^\+?\d{7,15}$/, {
+    message: 'phone must contain 7 to 15 digits, optionally prefixed with +',
   })
   phone!: string;
 
