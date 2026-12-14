@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as nodemailer from 'nodemailer';
+import { requireEnvUrl } from '../../common/helpers/env';
 
 const BRAND = {
   bgPage: '#0B1120',
@@ -40,14 +41,9 @@ export class MailService {
     this.smtpUser = user ?? '';
     this.smtpPass = pass ?? '';
 
-    this.mailFrom =
-      this.configService.get<string>('SMTP_FROM') ??
-      user ??
-      'no-reply@evalexa.com';
+    this.mailFrom = this.configService.get<string>('SMTP_FROM') ?? user ?? '';
 
-    this.frontendUrl =
-      this.configService.get<string>('FRONTEND_URL') ??
-      'https://evalexa-frontend.vercel.app';
+    this.frontendUrl = requireEnvUrl('CLIENT_URL');
 
     this.transporter = nodemailer.createTransport({
       host,

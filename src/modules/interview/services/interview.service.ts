@@ -20,6 +20,7 @@ import { DatabaseService } from '../../../database/database.service';
 import { QStashService } from '../../../common/infrastructure/qstash/qstash.service';
 import { MailService } from '../../auth/mail.service';
 import type { InterviewExtensionRequestQueryDto } from '../dto/interview-extension-request.dto';
+import { requireEnvUrl } from '../../../common/helpers/env';
 
 type InterviewDatabaseClient = DatabaseService | Prisma.TransactionClient;
 
@@ -710,9 +711,7 @@ export class InterviewService {
     const tokenHash = createHash('sha256').update(rawToken).digest('hex');
     const expiresAt = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000); // 3 days
 
-    const baseUrl = process.env.CLIENT_URL
-      ? process.env.CLIENT_URL.replace(/\/$/, '')
-      : 'http://localhost:3000';
+    const baseUrl = requireEnvUrl('CLIENT_URL');
     const interviewLink = `${baseUrl}/interviews/${interview.id}?token=${rawToken}`;
 
     const isResend = !!existing;

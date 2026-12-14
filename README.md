@@ -129,7 +129,7 @@ The backend is a modular NestJS application that orchestrates domain logic, queu
 ## Project Structure
 
 ```
-evalexa-backend/
+hyrvanta-backend/
 ├── docs/                     # Detailed API documentation
 │   ├── applications-apis.md
 │   ├── candidate-apis.md
@@ -174,8 +174,8 @@ evalexa-backend/
 
 ```bash
 # Clone the repository
-git clone https://github.com/AbdullahUsman-3824/evalexa-backend.git
-cd evalexa-backend
+git clone https://github.com/AbdullahUsman-3824/hyrvanta-backend.git
+cd hyrvanta-backend
 
 # Install dependencies
 npm install

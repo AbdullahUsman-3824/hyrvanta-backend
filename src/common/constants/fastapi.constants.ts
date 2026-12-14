@@ -1,8 +1,6 @@
-import 'dotenv/config';
+import { requireEnvUrl } from '../helpers/env';
 
-const defaultFastApiBaseUrl = 'http://127.0.0.1:8000';
-
-export const FASTAPI_BASE_URL = `${(process.env.FASTAPI_URL ?? defaultFastApiBaseUrl).replace(/\/$/, '')}/api/v1`;
+export const FASTAPI_BASE_URL = `${requireEnvUrl('FASTAPI_URL')}/api/v1`;
 
 export const FASTAPI_ENDPOINTS = {
   RESUME: {
