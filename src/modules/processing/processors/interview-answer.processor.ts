@@ -21,14 +21,10 @@ export class InterviewAnswerProcessor extends WorkerHost {
     job: Job<AnswerTranscriptionJobData | AnswerEvaluationJobData>,
   ) {
     if (job.name === 'transcribe-answer') {
-      return this.executor.runAnswerTranscription(
-        job.data as AnswerTranscriptionJobData,
-      );
+      return this.executor.runAnswerTranscription(job.data);
     }
     if (job.name === 'evaluate-answer') {
-      return this.executor.runAnswerEvaluation(
-        job.data as AnswerEvaluationJobData,
-      );
+      return this.executor.runAnswerEvaluation(job.data);
     }
     throw new Error(`Unknown interview-answer job: ${job.name}`);
   }

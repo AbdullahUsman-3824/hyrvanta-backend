@@ -1,6 +1,9 @@
 import { HttpModule } from '@nestjs/axios';
 import { Global, Module } from '@nestjs/common';
-import { FASTAPI_BASE_URL } from '../constants/fastapi.constants';
+import {
+  FASTAPI_BASE_URL,
+  fastApiDefaultHeaders,
+} from '../constants/fastapi.constants';
 import { FastApiService } from './fastapi.service';
 
 @Global()
@@ -10,6 +13,7 @@ import { FastApiService } from './fastapi.service';
       baseURL: FASTAPI_BASE_URL,
       timeout: 60_000,
       maxRedirects: 3,
+      headers: fastApiDefaultHeaders(),
     }),
   ],
   providers: [FastApiService],

@@ -192,7 +192,7 @@ export class InterviewTranscriptionService {
   private toPrismaAnswerStatus(
     status: AnswerStatus,
   ): PrismaAnswerTranscriptionStatus {
-    return status as PrismaAnswerTranscriptionStatus;
+    return status;
   }
 
   private toPrismaInterviewStatus(

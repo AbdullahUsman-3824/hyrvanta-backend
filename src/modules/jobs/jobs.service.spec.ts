@@ -206,7 +206,7 @@ describe('JobsService', () => {
     const result = await service.create(
       '77777777-7777-7777-7777-777777777777',
       '44444444-4444-4444-4444-444444444444',
-      dto as never,
+      dto,
     );
 
     expect(dbMock.$transaction).toHaveBeenCalled();
@@ -457,7 +457,7 @@ describe('JobsService', () => {
         '77777777-7777-7777-7777-777777777777',
         '44444444-4444-4444-4444-444444444444',
         'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
-        { title: 'Updated Job' } as never,
+        { title: 'Updated Job' },
       ),
     ).rejects.toBeInstanceOf(NotFoundException);
   });

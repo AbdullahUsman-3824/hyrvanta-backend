@@ -1,13 +1,18 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { DatabaseService } from '../../database/database.service';
 import { CreateCandidateDto } from './dto/create-candidate.dto';
 import { UpdateCandidateDto } from './dto/update-candidate.dto';
 import { normalizeEmail } from '../../common/helpers/normalizer';
 import {
+  candidateCompanyScope,
+  candidateProfileSelectFor,
   candidatePublicSelect,
-  candidateProfileSelect,
-  candidateRecruiterSelect,
+  candidateRecruiterSelectFor,
 } from './candidate.select';
 
 type Db = DatabaseService | Prisma.TransactionClient;
@@ -21,6 +26,91 @@ export class CandidateService {
   // ==========================================
 
   // POST /candidate
+  async createCandidateForCompany(companyId: string, dto: CreateCandidateDto) {
+    const existingCandidate = await this.findByEmail(dto.email);
+
+    if (existingCandidate) {
+      if (!(await this.isCandidateInCompany(companyId, existingCandidate.id))) {
+        // Do not reveal another company's candidate record.
+        throw new ConflictException(
+          'A candidate with this email already exists',
+        );
+      }
+      return existingCandidate;
+    }
+
+    return this.createCandidate(dto);
+  }
+
+  // GET /candidate
+  findAllRecruiterView(companyId: string) {
+    return this.db.candidate.findMany({
+      where: candidateCompanyScope(companyId),
+      orderBy: { createdAt: 'desc' },
+      select: candidateRecruiterSelectFor(companyId),
+    });
+  }
+
+  // GET /candidate/search
+  findByEmailForCompany(companyId: string, email: string | undefined | null) {
+    if (!email) {
+      return null;
+    }
+
+    return this.db.candidate.findFirst({
+      where: {
+        email: normalizeEmail(email),
+        ...candidateCompanyScope(companyId),
+      },
+      select: candidatePublicSelect,
+    });
+  }
+
+  // GET /candidate/:id
+  async getCandidateRecruiterView(companyId: string, id: string) {
+    const candidate = await this.db.candidate.findFirst({
+      where: { id, ...candidateCompanyScope(companyId) },
+      select: candidateRecruiterSelectFor(companyId),
+    });
+
+    if (!candidate) {
+      throw new NotFoundException(`Candidate with id ${id} not found`);
+    }
+
+    return candidate;
+  }
+
+  // PATCH /candidate/:id
+  async updateCandidateForCompany(
+    companyId: string,
+    id: string,
+    dto: UpdateCandidateDto,
+  ) {
+    if (!(await this.isCandidateInCompany(companyId, id))) {
+      throw new NotFoundException(`Candidate with id ${id} not found`);
+    }
+
+    return this.updateCandidate(id, dto);
+  }
+
+  // GET /candidate/:id/profile
+  async getCandidateProfile(companyId: string, id: string) {
+    const candidate = await this.db.candidate.findFirst({
+      where: { id, ...candidateCompanyScope(companyId) },
+      select: candidateProfileSelectFor(companyId),
+    });
+
+    if (!candidate) {
+      throw new NotFoundException(`Candidate with id ${id} not found`);
+    }
+
+    return candidate;
+  }
+
+  // ==========================================
+  // CROSS-MODULE METHODS
+  // ==========================================
+
   async createCandidate(dto: CreateCandidateDto, db: Db = this.db) {
     const email = dto.email ? normalizeEmail(dto.email) : undefined;
     const existingCandidate = await this.findByEmail(email, db);
@@ -38,15 +128,6 @@ export class CandidateService {
     });
   }
 
-  // GET /candidate
-  findAllRecruiterView() {
-    return this.db.candidate.findMany({
-      orderBy: { createdAt: 'desc' },
-      select: candidateRecruiterSelect,
-    });
-  }
-
-  // GET /candidate/search
   findByEmail(email: string | undefined | null, db: Db = this.db) {
     if (!email) {
       return null;
@@ -58,21 +139,6 @@ export class CandidateService {
     });
   }
 
-  // GET /candidate/:id
-  async getCandidateRecruiterView(id: string) {
-    const candidate = await this.db.candidate.findUnique({
-      where: { id },
-      select: candidateRecruiterSelect,
-    });
-
-    if (!candidate) {
-      throw new NotFoundException(`Candidate with id ${id} not found`);
-    }
-
-    return candidate;
-  }
-
-  // PATCH /candidate/:id
   async updateCandidate(id: string, dto: UpdateCandidateDto, db: Db = this.db) {
     const candidate = await db.candidate.findUnique({
       where: { id },
@@ -103,24 +169,6 @@ export class CandidateService {
       throw error;
     }
   }
-
-  // GET /candidate/:id/profile
-  async getCandidateProfile(id: string) {
-    const candidate = await this.db.candidate.findUnique({
-      where: { id },
-      select: candidateProfileSelect,
-    });
-
-    if (!candidate) {
-      throw new NotFoundException(`Candidate with id ${id} not found`);
-    }
-
-    return candidate;
-  }
-
-  // ==========================================
-  // CROSS-MODULE METHODS
-  // ==========================================
 
   /**
    * Find by email → update if exists, otherwise create.
@@ -173,6 +221,17 @@ export class CandidateService {
   // ==========================================
   // PRIVATE HELPER METHODS
   // ==========================================
+
+  private async isCandidateInCompany(
+    companyId: string,
+    candidateId: string,
+  ): Promise<boolean> {
+    const candidate = await this.db.candidate.findFirst({
+      where: { id: candidateId, ...candidateCompanyScope(companyId) },
+      select: { id: true },
+    });
+    return candidate !== null;
+  }
 
   private hasPrismaErrorCode(error: unknown, code: string): boolean {
     return (

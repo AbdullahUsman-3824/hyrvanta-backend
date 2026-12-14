@@ -1,8 +1,10 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { NotFoundException } from '@nestjs/common';
+import { ConflictException, NotFoundException } from '@nestjs/common';
 import { CandidateService } from './candidate.service';
 import { DatabaseService } from '../../database/database.service';
 import { CreateCandidateDto } from './dto/create-candidate.dto';
+
+const COMPANY_ID = 'cccccccc-cccc-cccc-cccc-cccccccccccc';
 
 describe('CandidateService', () => {
   let service: CandidateService;
@@ -13,6 +15,7 @@ describe('CandidateService', () => {
       candidate: {
         create: jest.fn(),
         findFirst: jest.fn(),
+        findMany: jest.fn(),
         findUnique: jest.fn(),
         update: jest.fn(),
       },
@@ -36,7 +39,7 @@ describe('CandidateService', () => {
     const dto: CreateCandidateDto = {
       fullName: 'Alice Doe',
       email: 'alice@example.com',
-    } as any;
+    };
 
     dbMock.candidate.findFirst.mockResolvedValue({
       id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
@@ -56,7 +59,7 @@ describe('CandidateService', () => {
     const dto: CreateCandidateDto = {
       fullName: 'Bob Smith',
       email: 'bob@example.com',
-    } as any;
+    };
 
     dbMock.candidate.findFirst.mockResolvedValue(null);
     dbMock.candidate.create.mockResolvedValue({
@@ -81,21 +84,87 @@ describe('CandidateService', () => {
   });
 
   it('getCandidateProfile throws NotFoundException when missing', async () => {
-    dbMock.candidate.findUnique.mockResolvedValue(null);
+    dbMock.candidate.findFirst.mockResolvedValue(null);
 
     await expect(
-      service.getCandidateProfile('cccccccc-cccc-cccc-cccc-cccccccccccc'),
+      service.getCandidateProfile(
+        COMPANY_ID,
+        'cccccccc-cccc-cccc-cccc-cccccccccccc',
+      ),
     ).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  describe('company scoping', () => {
+    const CANDIDATE_ID = '99999999-9999-9999-9999-999999999999';
+    const scope = { applications: { some: { companyId: COMPANY_ID } } };
+
+    it('findAllRecruiterView only lists candidates of the company', async () => {
+      dbMock.candidate.findMany.mockResolvedValue([]);
+
+      await service.findAllRecruiterView(COMPANY_ID);
+
+      const args = dbMock.candidate.findMany.mock.calls[0][0];
+      expect(args.where).toEqual(scope);
+      expect(args.select.applications.where).toEqual({
+        companyId: COMPANY_ID,
+      });
+      expect(args.select.resumes.where).toEqual(scope);
+    });
+
+    it('getCandidateRecruiterView hides candidates of other companies', async () => {
+      dbMock.candidate.findFirst.mockResolvedValue(null);
+
+      await expect(
+        service.getCandidateRecruiterView(COMPANY_ID, CANDIDATE_ID),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      expect(dbMock.candidate.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: CANDIDATE_ID, ...scope } }),
+      );
+    });
+
+    it('findByEmailForCompany searches only within the company', async () => {
+      dbMock.candidate.findFirst.mockResolvedValue(null);
+
+      await service.findByEmailForCompany(COMPANY_ID, 'Alice@Example.com');
+
+      expect(dbMock.candidate.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { email: 'alice@example.com', ...scope },
+        }),
+      );
+    });
+
+    it('updateCandidateForCompany refuses candidates of other companies', async () => {
+      dbMock.candidate.findFirst.mockResolvedValue(null);
+
+      await expect(
+        service.updateCandidateForCompany(COMPANY_ID, CANDIDATE_ID, {
+          fullName: 'Hacked',
+        }),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      expect(dbMock.candidate.update).not.toHaveBeenCalled();
+    });
+
+    it('createCandidateForCompany does not return another company candidate', async () => {
+      dbMock.candidate.findFirst
+        .mockResolvedValueOnce({ id: CANDIDATE_ID, fullName: 'Alice' })
+        .mockResolvedValueOnce(null);
+
+      await expect(
+        service.createCandidateForCompany(COMPANY_ID, {
+          fullName: 'Alice',
+          email: 'alice@example.com',
+        }),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(dbMock.candidate.create).not.toHaveBeenCalled();
+    });
   });
 
   it('updateCandidate throws NotFoundException when id not found', async () => {
     dbMock.candidate.findUnique.mockResolvedValue(null);
 
     await expect(
-      service.updateCandidate(
-        'dddddddd-dddd-dddd-dddd-dddddddddddd',
-        {} as any,
-      ),
+      service.updateCandidate('dddddddd-dddd-dddd-dddd-dddddddddddd', {}),
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 
@@ -112,7 +181,7 @@ describe('CandidateService', () => {
       'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee',
       {
         fullName: 'Updated',
-      } as any,
+      },
     );
 
     expect(dbMock.candidate.update).toHaveBeenCalledWith(

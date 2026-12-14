@@ -33,8 +33,18 @@ export class UsersService {
   // ==========================================
 
   // GET /users
-  findAll() {
+  async findAll(requesterId: string) {
+    // Only list the requester's own teammates (or just themselves when they
+    // have no company yet), never every account on the platform.
+    const requester = await this.db.user.findUnique({
+      where: { id: requesterId },
+      select: { companyId: true },
+    });
+
     return this.db.user.findMany({
+      where: requester?.companyId
+        ? { companyId: requester.companyId }
+        : { id: requesterId },
       orderBy: { createdAt: 'desc' },
       select: userPublicSelect,
     });

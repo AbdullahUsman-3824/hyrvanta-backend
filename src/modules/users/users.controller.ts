@@ -22,8 +22,8 @@ export class UsersController {
 
   // Get All Users
   @Get()
-  findAll() {
-    return this.usersService.findAll();
+  findAll(@User() user: JwtPayload) {
+    return this.usersService.findAll(user.sub);
   }
 
   // Get User By ID

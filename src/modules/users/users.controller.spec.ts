@@ -41,10 +41,12 @@ describe('UsersController', () => {
     expect(controller).toBeDefined();
   });
 
-  it('findAll delegates to service', async () => {
-    await controller.findAll();
+  it('findAll lists users for the requesting account only', async () => {
+    await controller.findAll(user('11111111-1111-1111-1111-111111111111'));
 
-    expect(usersService.findAll).toHaveBeenCalled();
+    expect(usersService.findAll).toHaveBeenCalledWith(
+      '11111111-1111-1111-1111-111111111111',
+    );
   });
 
   const user = (sub: string) => ({ sub, email: 'user@example.com' });

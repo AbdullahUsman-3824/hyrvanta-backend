@@ -1292,7 +1292,10 @@ export class ApplicationService {
 
   private async ensureJobAndCompanyExist(jobId: string, companyId: string) {
     const [job, company] = await Promise.all([
-      this.db.job.findUnique({ where: { id: jobId }, select: { id: true } }),
+      this.db.job.findUnique({
+        where: { id: jobId },
+        select: { id: true, companyId: true },
+      }),
       this.db.company.findUnique({
         where: { id: companyId },
         select: { id: true },
@@ -1302,6 +1305,9 @@ export class ApplicationService {
     if (!job) throw new NotFoundException(`Job with id ${jobId} not found`);
     if (!company) {
       throw new NotFoundException(`Company with id ${companyId} not found`);
+    }
+    if (job.companyId !== companyId) {
+      throw new BadRequestException('Job does not belong to this company');
     }
   }
 }

@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, ProcessingStatus, ProcessingTaskType } from '@prisma/client';
 import { DatabaseService } from '../../../database/database.service';
 
@@ -9,6 +9,37 @@ export class JobProcessingService {
   // ==========================================
   // CONTROLLER METHODS
   // ==========================================
+
+  // POST /processing/jobs/:jobId/retry-failed
+  // POST /processing/jobs/:jobId/reprocess
+  // GET /processing/jobs/:jobId/status
+  async assertJobOwnedByCompany(companyId: string, jobId: string) {
+    const job = await this.db.job.findFirst({
+      where: { id: jobId, companyId },
+      select: { id: true },
+    });
+
+    if (!job) {
+      throw new NotFoundException(`Job with id ${jobId} not found`);
+    }
+  }
+
+  // POST /processing/applications/:id/retry
+  async assertApplicationOwnedByCompany(
+    companyId: string,
+    applicationId: string,
+  ) {
+    const application = await this.db.application.findFirst({
+      where: { id: applicationId, companyId },
+      select: { id: true },
+    });
+
+    if (!application) {
+      throw new NotFoundException(
+        `Application with id ${applicationId} not found`,
+      );
+    }
+  }
 
   // Ensures a JobProcessing row exists for this job (one row per job).
   // GET /processing/jobs/:jobId/status

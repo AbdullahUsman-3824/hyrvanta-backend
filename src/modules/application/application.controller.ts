@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Body,
+  ForbiddenException,
   Controller,
   Get,
   HttpCode,
@@ -48,6 +49,7 @@ export class ApplicationController {
   @HttpCode(HttpStatus.CREATED)
   @UseInterceptors(FileInterceptor('file', RESUME_UPLOAD_OPTIONS))
   async applyWithParsedData(
+    @User() user: JwtPayload,
     @UploadedFile() file: Express.Multer.File,
     @Body('data') rawData: string,
   ) {
@@ -56,6 +58,12 @@ export class ApplicationController {
     }
 
     const dto = await parseMultipartJson(ApplyWithParsedDto, rawData);
+
+    if (dto.companyId !== requireCompanyId(user)) {
+      throw new ForbiddenException(
+        'You can only add applications to your own company',
+      );
+    }
 
     return this.applicationService.applyWithParsedData(dto, file);
   }

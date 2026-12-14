@@ -67,3 +67,37 @@ export const candidateRecruiterSelect = {
     },
   },
 } satisfies Prisma.CandidateSelect;
+
+/**
+ * A recruiter may only see candidates who applied to their own company.
+ */
+export const candidateCompanyScope = (companyId: string) =>
+  ({
+    applications: { some: { companyId } },
+  }) satisfies Prisma.CandidateWhereInput;
+
+/** Profile select whose counts only include the recruiter's company. */
+export const candidateProfileSelectFor = (companyId: string) =>
+  ({
+    ...candidatePublicSelect,
+    _count: {
+      select: {
+        resumes: { where: { applications: { some: { companyId } } } },
+        applications: { where: { companyId } },
+      },
+    },
+  }) satisfies Prisma.CandidateSelect;
+
+/** Recruiter select that hides other companies' applications and resumes. */
+export const candidateRecruiterSelectFor = (companyId: string) =>
+  ({
+    ...candidateProfileSelectFor(companyId),
+    resumes: {
+      ...candidateRecruiterSelect.resumes,
+      where: { applications: { some: { companyId } } },
+    },
+    applications: {
+      ...candidateRecruiterSelect.applications,
+      where: { companyId },
+    },
+  }) satisfies Prisma.CandidateSelect;

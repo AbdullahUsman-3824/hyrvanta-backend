@@ -9,6 +9,11 @@ import {
 } from 'express';
 import { AppModule } from './app.module';
 import cookieParser from 'cookie-parser';
+import {
+  createCsrfOriginGuard,
+  isOriginAllowed,
+  parseAllowedOrigins,
+} from './common/security/origin-policy';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, {
@@ -16,12 +21,14 @@ async function bootstrap() {
     logger: ['log', 'error', 'warn', 'debug', 'verbose'],
   });
 
-  const normalizeOrigin = (value?: string): string =>
-    (value ?? '')
-      .trim()
-      .replace(/^['"]|['"]$/g, '')
-      .replace(/\/+$/, '')
-      .toLowerCase();
+  const isProduction = process.env.NODE_ENV === 'production';
+  const corsOrigins = parseAllowedOrigins(process.env.CORS_ORIGIN);
+
+  if (isProduction && corsOrigins === null) {
+    console.error(
+      'CORS_ORIGIN is not set: cross-origin requests will be refused in production.',
+    );
+  }
 
   // JSON parser
   app.use(
@@ -37,6 +44,7 @@ async function bootstrap() {
     }),
   );
   app.use(cookieParser());
+  app.use(createCsrfOriginGuard(corsOrigins, isProduction));
 
   // Handle stringified JSON bodies
   app.use((req: Request, _res: Response, next: NextFunction) => {
@@ -63,21 +71,13 @@ async function bootstrap() {
   );
 
   // CORS setup
-  const corsOrigins = process.env.CORS_ORIGIN
-    ? process.env.CORS_ORIGIN.split(',')
-        .map((origin) => normalizeOrigin(origin))
-        .filter(Boolean)
-    : null;
-
   app.enableCors({
     origin: (requestOrigin, callback) => {
-      if (!requestOrigin || corsOrigins === null) {
+      if (!requestOrigin) {
         return callback(null, true);
       }
 
-      const normalizedRequestOrigin = normalizeOrigin(requestOrigin);
-
-      if (corsOrigins.includes(normalizedRequestOrigin)) {
+      if (isOriginAllowed(requestOrigin, corsOrigins, isProduction)) {
         return callback(null, true);
       }
 

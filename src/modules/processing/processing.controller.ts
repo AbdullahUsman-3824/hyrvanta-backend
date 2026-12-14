@@ -6,7 +6,10 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common';
+import { requireCompanyId } from '../../common/helpers/require-company-id';
+import { User } from '../auth/decorators/user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import type { JwtPayload } from '../auth/interfaces/jwt-payload.interface';
 import { RecruiterRoleGuard } from '../company/guards/recruiter-role.guard';
 import { ApplicationProcessingProducer } from './producers/application-processing.producer';
 import { JobProcessingService } from './services/job-processing.service';
@@ -21,13 +24,27 @@ export class ProcessingController {
 
   // Retry Application Processing
   @Post('applications/:id/retry')
-  retryApplication(@Param('id', ParseUUIDPipe) applicationId: string) {
+  async retryApplication(
+    @User() user: JwtPayload,
+    @Param('id', ParseUUIDPipe) applicationId: string,
+  ) {
+    await this.jobProcessingService.assertApplicationOwnedByCompany(
+      requireCompanyId(user),
+      applicationId,
+    );
     return this.applicationProcessingProducer.retryApplication(applicationId);
   }
 
   // Retry Failed Applications For Job
   @Post('jobs/:jobId/retry-failed')
-  retryFailedForJob(@Param('jobId', ParseUUIDPipe) jobId: string) {
+  async retryFailedForJob(
+    @User() user: JwtPayload,
+    @Param('jobId', ParseUUIDPipe) jobId: string,
+  ) {
+    await this.jobProcessingService.assertJobOwnedByCompany(
+      requireCompanyId(user),
+      jobId,
+    );
     return this.applicationProcessingProducer.retryFailedApplicationsForJob(
       jobId,
     );
@@ -35,7 +52,14 @@ export class ProcessingController {
 
   // Reprocess All Applications For Job
   @Post('jobs/:jobId/reprocess')
-  reprocessJob(@Param('jobId', ParseUUIDPipe) jobId: string) {
+  async reprocessJob(
+    @User() user: JwtPayload,
+    @Param('jobId', ParseUUIDPipe) jobId: string,
+  ) {
+    await this.jobProcessingService.assertJobOwnedByCompany(
+      requireCompanyId(user),
+      jobId,
+    );
     return this.applicationProcessingProducer.reprocessAllApplicationsForJob(
       jobId,
     );
@@ -43,7 +67,14 @@ export class ProcessingController {
 
   // Get Job Processing Status
   @Get('jobs/:jobId/status')
-  async jobStatus(@Param('jobId', ParseUUIDPipe) jobId: string) {
+  async jobStatus(
+    @User() user: JwtPayload,
+    @Param('jobId', ParseUUIDPipe) jobId: string,
+  ) {
+    await this.jobProcessingService.assertJobOwnedByCompany(
+      requireCompanyId(user),
+      jobId,
+    );
     const status = await this.jobProcessingService.getStatusByJobId(jobId);
 
     if (status) {

@@ -1,4 +1,5 @@
 import { Body, Controller, Get, Post, Res, UseGuards } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
 import { UsersService } from '../users/users.service';
 import { AuthService } from './auth.service';
@@ -23,12 +24,14 @@ export class AuthController {
 
   // Register User
   @Post('register')
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
   register(@Body() registerDto: RegisterDto) {
     return this.authService.initiateRegister(registerDto);
   }
 
   // Verify Email
   @Post('verify-email')
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
   verifyEmail(@Body() verifyEmailDto: VerifyEmailDto) {
     return this.authService.verifyEmail(
       verifyEmailDto.email,
@@ -38,12 +41,14 @@ export class AuthController {
 
   // Resend Verification OTP
   @Post('resend-otp')
+  @Throttle({ default: { limit: 3, ttl: 60_000 } })
   resendOtp(@Body() resendOtpDto: ResendOtpDto) {
     return this.authService.resendOtp(resendOtpDto.email);
   }
 
   // Log In
   @Post('login')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @UseGuards(LocalAuthGuard)
   async login(
     @Body() loginDto: LoginDto,
@@ -84,12 +89,14 @@ export class AuthController {
 
   // Request Password Reset
   @Post('forgot-password')
+  @Throttle({ default: { limit: 3, ttl: 60_000 } })
   forgotPassword(@Body() forgotPasswordDto: ForgotPasswordDto) {
     return this.authService.forgotPassword(forgotPasswordDto.email);
   }
 
   // Reset Password
   @Post('reset-password')
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
   resetPassword(@Body() resetPasswordDto: ResetPasswordDto) {
     return this.authService.resetPassword(
       resetPasswordDto.email,
