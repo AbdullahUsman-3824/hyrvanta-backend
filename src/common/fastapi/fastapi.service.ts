@@ -22,6 +22,14 @@ export class FastApiService {
 
   constructor(private readonly http: HttpService) {}
 
+  // ==========================================
+  // CONTROLLER METHODS
+  // ==========================================
+
+  // ==========================================
+  // CROSS-MODULE METHODS
+  // ==========================================
+
   async get<T = unknown>(
     path: string,
     config?: AxiosRequestConfig,
@@ -85,6 +93,10 @@ export class FastApiService {
       payload,
     );
   }
+
+  // ==========================================
+  // PRIVATE HELPER METHODS
+  // ==========================================
 
   private async request<T>(
     method: 'get' | 'post',

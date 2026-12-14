@@ -26,6 +26,14 @@ export class SupabaseService implements OnModuleInit {
     await this.ensureRequiredBuckets();
   }
 
+  // ==========================================
+  // CONTROLLER METHODS
+  // ==========================================
+
+  // ==========================================
+  // CROSS-MODULE METHODS
+  // ==========================================
+
   getClient(): SupabaseClient {
     if (!this.supabase) {
       const supabaseUrl = process.env.SUPABASE_URL;
@@ -87,6 +95,10 @@ export class SupabaseService implements OnModuleInit {
 
     return data.some((file) => file.name === filePath.split('/').pop());
   }
+
+  // ==========================================
+  // PRIVATE HELPER METHODS
+  // ==========================================
 
   private async ensureRequiredBuckets(): Promise<void> {
     const client = this.getClient();

@@ -55,287 +55,11 @@ export class PublicInterviewService {
     private readonly answerProcessingProducer: AnswerProcessingProducer,
   ) {}
 
-  async requestInvitationExtension(
-    interviewId: string,
-    rawToken: string,
-    reason: string,
-  ) {
-    const invitation = await this.findInvitationForExtensionRequest(
-      interviewId,
-      rawToken,
-    );
+  // ==========================================
+  // CONTROLLER METHODS
+  // ==========================================
 
-    if (
-      invitation.interview.status !== InterviewStatus.PENDING &&
-      invitation.interview.status !== InterviewStatus.EXPIRED
-    ) {
-      throw new BadRequestException(
-        'This interview is no longer eligible for a new invitation',
-      );
-    }
-
-    const request = await this.db.$transaction(async (transaction) => {
-      await transaction.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${interviewId}))`;
-
-      const pendingRequest =
-        await transaction.interviewExtensionRequest.findFirst({
-          where: {
-            interviewId,
-            status: ExtensionRequestStatus.PENDING,
-          },
-          select: { id: true },
-        });
-
-      if (pendingRequest) {
-        throw new BadRequestException(
-          'A pending invitation extension request already exists',
-        );
-      }
-
-      return transaction.interviewExtensionRequest.create({
-        data: {
-          interviewId,
-          reason,
-          status: ExtensionRequestStatus.PENDING,
-        },
-        select: {
-          id: true,
-          interviewId: true,
-          status: true,
-          reason: true,
-          requestedAt: true,
-        },
-      });
-    });
-
-    return { success: true, data: request };
-  }
-
-  // ─────────────────────────────────────────────────────────────────────────
-  // GET /public/interviews/:id/preview?token=<token>
-  // ─────────────────────────────────────────────────────────────────────────
-
-  // GET /public/interviews/:id/preview?token=<token>
-  async previewInterview(interviewId: string, rawToken: string) {
-    const invitation = await this.findInvitationForPreview(
-      interviewId,
-      rawToken,
-    );
-
-    // Token is valid but invitation has expired → return structured response
-    // so the frontend can redirect the candidate to request a new invitation
-    if (invitation.deliveryStatus === InvitationDeliveryStatus.EXPIRED) {
-      return {
-        success: false,
-        code: 'INVITATION_EXPIRED',
-        message:
-          'This invitation has expired. Please request a new invitation from the recruiter.',
-        data: {
-          interviewId: invitation.interview.id,
-          expired: true,
-          canRequestNew: true,
-          jobTitle: invitation.interview.application.job.title,
-          companyName: invitation.interview.application.company.name,
-        },
-      };
-    }
-
-    // Normal successful preview
-    const alreadyVerified = invitation.verifiedAt !== null;
-
-    return {
-      success: true,
-      data: {
-        interviewId: invitation.interview.id,
-        invitationId: invitation.id,
-        jobTitle: invitation.interview.application.job.title,
-        companyName: invitation.interview.application.company.name,
-        language: invitation.interview.language,
-        status: invitation.interview.status,
-        expiresAt: invitation.expiresAt.toISOString(),
-        candidateName: invitation.interview.application.candidate.fullName,
-        requiresOtp: !alreadyVerified,
-        alreadyVerified,
-        canResume:
-          invitation.interview.status === InterviewStatus.IN_PROGRESS &&
-          alreadyVerified,
-      },
-    };
-  }
-
-  // ─────────────────────────────────────────────────────────────────────────
-  // POST /public/interviews/:id/request-otp
-  // ─────────────────────────────────────────────────────────────────────────
-
-  async requestOtp(interviewId: string, rawToken: string) {
-    const invitation = await this.findValidInvitation(interviewId, rawToken);
-    const now = Date.now();
-
-    // Cooldown check uses otpSentAt: this is the timestamp of the
-    // last OTP send, NOT sentAt which tracks invitation email delivery.
-    if (
-      invitation.otpSentAt !== null &&
-      now - invitation.otpSentAt.getTime() < this.otpCooldownMs
-    ) {
-      const waitSeconds = Math.ceil(
-        (this.otpCooldownMs - (now - invitation.otpSentAt.getTime())) / 1000,
-      );
-      throw new BadRequestException(
-        `Please wait ${waitSeconds} seconds before requesting a new OTP`,
-      );
-    }
-
-    // Use the candidate's registered email — never accept caller-supplied email.
-    const email = invitation.interview.application.candidate.email;
-    if (!email) {
-      throw new BadRequestException('Candidate does not have an email address');
-    }
-
-    const otp = this.generateOtp();
-    const otpExpiresAt = new Date(now + this.otpTtlMs);
-    await this.db.interviewInvitation.update({
-      where: { id: invitation.id },
-      data: {
-        otpHash: await hash(otp, 10),
-        otpExpiresAt,
-        otpAttempts: 0,
-        otpSentAt: new Date(now), // Fixed: was incorrectly setting `sentAt`
-      },
-    });
-
-    try {
-      await this.mailService.sendInterviewOtp(
-        email,
-        otp,
-        invitation.interview.application.company.name,
-        invitation.interview.application.job.title,
-        invitation.interview.application.company.logo ?? undefined,
-        invitation.interview.application.job.location ?? undefined,
-      );
-    } catch (error: unknown) {
-      // Roll back OTP state so the candidate is not left with an undelivered OTP.
-      await this.db.interviewInvitation.update({
-        where: { id: invitation.id },
-        data: {
-          otpHash: null,
-          otpExpiresAt: null,
-          otpSentAt: null,
-          otpAttempts: 0,
-        },
-      });
-      this.logger.error(
-        `Failed to send OTP for invitation ${invitation.id}: ${
-          error instanceof Error ? error.message : 'Unknown error'
-        }`,
-      );
-      throw error;
-    }
-
-    return {
-      success: true,
-      message: 'OTP sent to your email',
-      data: {
-        emailHint: this.maskEmail(email),
-        expiresInSeconds: this.otpTtlMs / 1000,
-      },
-    };
-  }
-
-  // ─────────────────────────────────────────────────────────────────────────
-  // POST /public/interviews/:id/verify-otp
-  // ─────────────────────────────────────────────────────────────────────────
-
-  async verifyOtp(interviewId: string, rawToken: string, otp: string) {
-    const invitation = await this.findValidInvitation(interviewId, rawToken);
-
-    if (!invitation.otpHash || !invitation.otpExpiresAt) {
-      throw new BadRequestException('No OTP found. Please request a new one.');
-    }
-    if (invitation.otpExpiresAt.getTime() <= Date.now()) {
-      throw new BadRequestException(
-        'OTP has expired. Please request a new one.',
-      );
-    }
-    if (invitation.otpAttempts >= 5) {
-      throw new BadRequestException(
-        'Maximum OTP attempts reached. Please request a new one.',
-      );
-    }
-
-    const otpCorrect = await compare(otp, invitation.otpHash);
-
-    if (!otpCorrect) {
-      // Increment attempt counter; if this takes it to 5, also clear the OTP
-      // so subsequent requests get a clean "No OTP found" message.
-      const newAttempts = invitation.otpAttempts + 1;
-      await this.db.interviewInvitation.update({
-        where: { id: invitation.id },
-        data:
-          newAttempts >= 5
-            ? {
-                otpAttempts: newAttempts,
-                otpHash: null,
-                otpExpiresAt: null,
-              }
-            : { otpAttempts: { increment: 1 } },
-      });
-      throw new BadRequestException('Invalid OTP');
-    }
-
-    const verifiedAt = new Date();
-    await this.db.interviewInvitation.update({
-      where: { id: invitation.id },
-      data: {
-        verifiedAt,
-        otpHash: null,
-        otpExpiresAt: null,
-        otpAttempts: 0,
-      },
-    });
-
-    const sessionToken = await this.jwtService.signAsync(
-      {
-        sub: interviewId,
-        type: 'interview_session',
-      },
-      { expiresIn: `${this.sessionTtlSeconds}s` },
-    );
-
-    try {
-      await this.questionGenerationProducer.enqueueQuestionGeneration(
-        interviewId,
-      );
-    } catch (error) {
-      this.logger.error(
-        `Failed to enqueue question generation for interview ${interviewId}: ${
-          error instanceof Error ? error.message : error
-        }`,
-      );
-      // Do not fail the OTP response — questions can be retried later
-    }
-
-    return {
-      success: true,
-      message: 'OTP verified successfully',
-      sessionToken,
-      data: {
-        expiresIn: this.sessionTtlSeconds,
-        interview: {
-          id: invitation.interview.id,
-          status: invitation.interview.status,
-          startedAt: invitation.interview.startedAt,
-          language: invitation.interview.language,
-          jobTitle: invitation.interview.application.job.title,
-          companyName: invitation.interview.application.company.name,
-        },
-      },
-    };
-  }
-
-  // ─────────────────────────────────────────────────────────────────────────
   // POST /interviews/:id/start
-  // ─────────────────────────────────────────────────────────────────────────
-
   async startInterview(
     interviewId: string,
     sessionInterviewId: string,
@@ -401,6 +125,62 @@ export class PublicInterviewService {
     });
   }
 
+  /**
+   * GET /interviews/:id/session
+   */
+  // GET /interviews/:id/session
+  async getSessionInfo(interviewId: string, sessionInterviewId: string) {
+    this.assertSession(interviewId, sessionInterviewId);
+
+    const interview = await this.db.interview.findUnique({
+      where: { id: interviewId },
+      select: {
+        id: true,
+        status: true,
+        language: true,
+        startedAt: true,
+        application: {
+          select: {
+            candidate: { select: { fullName: true } },
+            company: { select: { name: true } },
+            job: { select: { title: true } },
+          },
+        },
+      },
+    });
+
+    if (!interview) {
+      throw new NotFoundException('Interview not found');
+    }
+
+    // Allow PENDING / IN_PROGRESS / COMPLETED so the UI can still show a summary
+    if (
+      interview.status !== InterviewStatus.PENDING &&
+      interview.status !== InterviewStatus.IN_PROGRESS &&
+      interview.status !== InterviewStatus.COMPLETED
+    ) {
+      throw new BadRequestException(
+        `Interview is no longer available (status: ${interview.status})`,
+      );
+    }
+
+    return {
+      success: true,
+      data: {
+        interviewId: interview.id,
+        jobTitle: interview.application.job.title,
+        companyName: interview.application.company.name,
+        candidateName: interview.application.candidate.fullName,
+        language: interview.language,
+        status: interview.status,
+        startedAt: interview.startedAt?.toISOString() ?? null,
+        canResume: interview.status === InterviewStatus.IN_PROGRESS,
+        isCompleted: interview.status === InterviewStatus.COMPLETED,
+      },
+    };
+  }
+
+  // GET /interviews/:id/questions/next
   async getNextQuestion(
     interviewId: string,
     sessionInterviewId: string,
@@ -485,60 +265,7 @@ export class PublicInterviewService {
     });
   }
 
-  /**
-   * GET /interviews/:id/session
-   */
-  async getSessionInfo(interviewId: string, sessionInterviewId: string) {
-    this.assertSession(interviewId, sessionInterviewId);
-
-    const interview = await this.db.interview.findUnique({
-      where: { id: interviewId },
-      select: {
-        id: true,
-        status: true,
-        language: true,
-        startedAt: true,
-        application: {
-          select: {
-            candidate: { select: { fullName: true } },
-            company: { select: { name: true } },
-            job: { select: { title: true } },
-          },
-        },
-      },
-    });
-
-    if (!interview) {
-      throw new NotFoundException('Interview not found');
-    }
-
-    // Allow PENDING / IN_PROGRESS / COMPLETED so the UI can still show a summary
-    if (
-      interview.status !== InterviewStatus.PENDING &&
-      interview.status !== InterviewStatus.IN_PROGRESS &&
-      interview.status !== InterviewStatus.COMPLETED
-    ) {
-      throw new BadRequestException(
-        `Interview is no longer available (status: ${interview.status})`,
-      );
-    }
-
-    return {
-      success: true,
-      data: {
-        interviewId: interview.id,
-        jobTitle: interview.application.job.title,
-        companyName: interview.application.company.name,
-        candidateName: interview.application.candidate.fullName,
-        language: interview.language,
-        status: interview.status,
-        startedAt: interview.startedAt?.toISOString() ?? null,
-        canResume: interview.status === InterviewStatus.IN_PROGRESS,
-        isCompleted: interview.status === InterviewStatus.COMPLETED,
-      },
-    };
-  }
-
+  // POST /interviews/:id/questions/:questionId/recording/upload-url
   async generateRecordingUploadUrl(
     interviewId: string,
     questionId: string,
@@ -587,6 +314,7 @@ export class PublicInterviewService {
     });
   }
 
+  // POST /interviews/:id/questions/:questionId/answer
   async submitAnswer(
     interviewId: string,
     questionId: string,
@@ -750,58 +478,277 @@ export class PublicInterviewService {
     return result;
   }
 
-  private assertSession(interviewId: string, sessionInterviewId: string): void {
-    if (sessionInterviewId !== interviewId) {
-      throw new UnauthorizedException('Session does not match this interview');
+  // GET /public/interviews/:id/preview
+  async previewInterview(interviewId: string, rawToken: string) {
+    const invitation = await this.findInvitationForPreview(
+      interviewId,
+      rawToken,
+    );
+
+    // Token is valid but invitation has expired → return structured response
+    // so the frontend can redirect the candidate to request a new invitation
+    if (invitation.deliveryStatus === InvitationDeliveryStatus.EXPIRED) {
+      return {
+        success: false,
+        code: 'INVITATION_EXPIRED',
+        message:
+          'This invitation has expired. Please request a new invitation from the recruiter.',
+        data: {
+          interviewId: invitation.interview.id,
+          expired: true,
+          canRequestNew: true,
+          jobTitle: invitation.interview.application.job.title,
+          companyName: invitation.interview.application.company.name,
+        },
+      };
     }
-  }
 
-  private async lockInterview(
-    transaction: Parameters<Parameters<DatabaseService['$transaction']>[0]>[0],
-    interviewId: string,
-  ): Promise<void> {
-    await transaction.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${interviewId}))`;
-  }
+    // Normal successful preview
+    const alreadyVerified = invitation.verifiedAt !== null;
 
-  private questionResponse(
-    interviewId: string,
-    question: {
-      id: string;
-      order: number;
-      category: InterviewQuestionCategory;
-      questionText: string;
-    } | null,
-    isCompleted = false,
-  ): QuestionResponse {
     return {
       success: true,
       data: {
-        interviewId,
-        question: question
-          ? {
-              id: question.id,
-              order: question.order,
-              category: question.category,
-              questionText: question.questionText,
-            }
-          : null,
-        isCompleted,
+        interviewId: invitation.interview.id,
+        invitationId: invitation.id,
+        jobTitle: invitation.interview.application.job.title,
+        companyName: invitation.interview.application.company.name,
+        language: invitation.interview.language,
+        status: invitation.interview.status,
+        expiresAt: invitation.expiresAt.toISOString(),
+        candidateName: invitation.interview.application.candidate.fullName,
+        requiresOtp: !alreadyVerified,
+        alreadyVerified,
+        canResume:
+          invitation.interview.status === InterviewStatus.IN_PROGRESS &&
+          alreadyVerified,
       },
     };
   }
 
-  // ────────────────────────────────────────────────────────────────────────────
-  // Helpers
-  // ────────────────────────────────────────────────────────────────────────────
+  // POST /public/interviews/:id/request-otp
+  async requestOtp(interviewId: string, rawToken: string) {
+    const invitation = await this.findValidInvitation(interviewId, rawToken);
+    const now = Date.now();
 
-  private generateOtp(): string {
-    return randomInt(0, 1_000_000).toString().padStart(6, '0');
+    // Cooldown check uses otpSentAt: this is the timestamp of the
+    // last OTP send, NOT sentAt which tracks invitation email delivery.
+    if (
+      invitation.otpSentAt !== null &&
+      now - invitation.otpSentAt.getTime() < this.otpCooldownMs
+    ) {
+      const waitSeconds = Math.ceil(
+        (this.otpCooldownMs - (now - invitation.otpSentAt.getTime())) / 1000,
+      );
+      throw new BadRequestException(
+        `Please wait ${waitSeconds} seconds before requesting a new OTP`,
+      );
+    }
+
+    // Use the candidate's registered email — never accept caller-supplied email.
+    const email = invitation.interview.application.candidate.email;
+    if (!email) {
+      throw new BadRequestException('Candidate does not have an email address');
+    }
+
+    const otp = this.generateOtp();
+    const otpExpiresAt = new Date(now + this.otpTtlMs);
+    await this.db.interviewInvitation.update({
+      where: { id: invitation.id },
+      data: {
+        otpHash: await hash(otp, 10),
+        otpExpiresAt,
+        otpAttempts: 0,
+        otpSentAt: new Date(now), // Fixed: was incorrectly setting `sentAt`
+      },
+    });
+
+    try {
+      await this.mailService.sendInterviewOtp(
+        email,
+        otp,
+        invitation.interview.application.company.name,
+        invitation.interview.application.job.title,
+        invitation.interview.application.company.logo ?? undefined,
+        invitation.interview.application.job.location ?? undefined,
+      );
+    } catch (error: unknown) {
+      // Roll back OTP state so the candidate is not left with an undelivered OTP.
+      await this.db.interviewInvitation.update({
+        where: { id: invitation.id },
+        data: {
+          otpHash: null,
+          otpExpiresAt: null,
+          otpSentAt: null,
+          otpAttempts: 0,
+        },
+      });
+      this.logger.error(
+        `Failed to send OTP for invitation ${invitation.id}: ${
+          error instanceof Error ? error.message : 'Unknown error'
+        }`,
+      );
+      throw error;
+    }
+
+    return {
+      success: true,
+      message: 'OTP sent to your email',
+      data: {
+        emailHint: this.maskEmail(email),
+        expiresInSeconds: this.otpTtlMs / 1000,
+      },
+    };
   }
 
-  private maskEmail(email: string): string {
-    const [localPart, domain] = email.split('@');
-    return `${localPart.charAt(0)}***@${domain}`;
+  // POST /public/interviews/:id/verify-otp
+  async verifyOtp(interviewId: string, rawToken: string, otp: string) {
+    const invitation = await this.findValidInvitation(interviewId, rawToken);
+
+    if (!invitation.otpHash || !invitation.otpExpiresAt) {
+      throw new BadRequestException('No OTP found. Please request a new one.');
+    }
+    if (invitation.otpExpiresAt.getTime() <= Date.now()) {
+      throw new BadRequestException(
+        'OTP has expired. Please request a new one.',
+      );
+    }
+    if (invitation.otpAttempts >= 5) {
+      throw new BadRequestException(
+        'Maximum OTP attempts reached. Please request a new one.',
+      );
+    }
+
+    const otpCorrect = await compare(otp, invitation.otpHash);
+
+    if (!otpCorrect) {
+      // Increment attempt counter; if this takes it to 5, also clear the OTP
+      // so subsequent requests get a clean "No OTP found" message.
+      const newAttempts = invitation.otpAttempts + 1;
+      await this.db.interviewInvitation.update({
+        where: { id: invitation.id },
+        data:
+          newAttempts >= 5
+            ? {
+                otpAttempts: newAttempts,
+                otpHash: null,
+                otpExpiresAt: null,
+              }
+            : { otpAttempts: { increment: 1 } },
+      });
+      throw new BadRequestException('Invalid OTP');
+    }
+
+    const verifiedAt = new Date();
+    await this.db.interviewInvitation.update({
+      where: { id: invitation.id },
+      data: {
+        verifiedAt,
+        otpHash: null,
+        otpExpiresAt: null,
+        otpAttempts: 0,
+      },
+    });
+
+    const sessionToken = await this.jwtService.signAsync(
+      {
+        sub: interviewId,
+        type: 'interview_session',
+      },
+      { expiresIn: `${this.sessionTtlSeconds}s` },
+    );
+
+    try {
+      await this.questionGenerationProducer.enqueueQuestionGeneration(
+        interviewId,
+      );
+    } catch (error) {
+      this.logger.error(
+        `Failed to enqueue question generation for interview ${interviewId}: ${
+          error instanceof Error ? error.message : error
+        }`,
+      );
+      // Do not fail the OTP response — questions can be retried later
+    }
+
+    return {
+      success: true,
+      message: 'OTP verified successfully',
+      sessionToken,
+      data: {
+        expiresIn: this.sessionTtlSeconds,
+        interview: {
+          id: invitation.interview.id,
+          status: invitation.interview.status,
+          startedAt: invitation.interview.startedAt,
+          language: invitation.interview.language,
+          jobTitle: invitation.interview.application.job.title,
+          companyName: invitation.interview.application.company.name,
+        },
+      },
+    };
   }
+
+  // POST /public/interviews/:id/invitation-extension-requests
+  async requestInvitationExtension(
+    interviewId: string,
+    rawToken: string,
+    reason: string,
+  ) {
+    const invitation = await this.findInvitationForExtensionRequest(
+      interviewId,
+      rawToken,
+    );
+
+    if (
+      invitation.interview.status !== InterviewStatus.PENDING &&
+      invitation.interview.status !== InterviewStatus.EXPIRED
+    ) {
+      throw new BadRequestException(
+        'This interview is no longer eligible for a new invitation',
+      );
+    }
+
+    const request = await this.db.$transaction(async (transaction) => {
+      await transaction.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${interviewId}))`;
+
+      const pendingRequest =
+        await transaction.interviewExtensionRequest.findFirst({
+          where: {
+            interviewId,
+            status: ExtensionRequestStatus.PENDING,
+          },
+          select: { id: true },
+        });
+
+      if (pendingRequest) {
+        throw new BadRequestException(
+          'A pending invitation extension request already exists',
+        );
+      }
+
+      return transaction.interviewExtensionRequest.create({
+        data: {
+          interviewId,
+          reason,
+          status: ExtensionRequestStatus.PENDING,
+        },
+        select: {
+          id: true,
+          interviewId: true,
+          status: true,
+          reason: true,
+          requestedAt: true,
+        },
+      });
+    });
+
+    return { success: true, data: request };
+  }
+
+  // ==========================================
+  // CROSS-MODULE METHODS
+  // ==========================================
 
   /**
    * Looks up an InterviewInvitation by interviewId, validates the raw token
@@ -891,6 +838,60 @@ export class PublicInterviewService {
 
     return invitation;
   }
+
+  // ==========================================
+  // PRIVATE HELPER METHODS
+  // ==========================================
+
+  private assertSession(interviewId: string, sessionInterviewId: string): void {
+    if (sessionInterviewId !== interviewId) {
+      throw new UnauthorizedException('Session does not match this interview');
+    }
+  }
+
+  private async lockInterview(
+    transaction: Parameters<Parameters<DatabaseService['$transaction']>[0]>[0],
+    interviewId: string,
+  ): Promise<void> {
+    await transaction.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${interviewId}))`;
+  }
+
+  private questionResponse(
+    interviewId: string,
+    question: {
+      id: string;
+      order: number;
+      category: InterviewQuestionCategory;
+      questionText: string;
+    } | null,
+    isCompleted = false,
+  ): QuestionResponse {
+    return {
+      success: true,
+      data: {
+        interviewId,
+        question: question
+          ? {
+              id: question.id,
+              order: question.order,
+              category: question.category,
+              questionText: question.questionText,
+            }
+          : null,
+        isCompleted,
+      },
+    };
+  }
+
+  private generateOtp(): string {
+    return randomInt(0, 1_000_000).toString().padStart(6, '0');
+  }
+
+  private maskEmail(email: string): string {
+    const [localPart, domain] = email.split('@');
+    return `${localPart.charAt(0)}***@${domain}`;
+  }
+
   /**
    * Used exclusively by the preview endpoint.
    * Returns the invitation even when it is expired (after updating the status).

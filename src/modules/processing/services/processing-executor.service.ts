@@ -40,56 +40,12 @@ export class ProcessingExecutorService {
     private readonly qstash: QStashService,
   ) {}
 
-  /**
-   * Transient errors should be retried by BullMQ / QStash.
-   * Permanent business errors should not.
-   */
-  private isTransientError(error: unknown): boolean {
-    if (!(error instanceof Error)) return true;
-
-    const msg = error.message.toLowerCase();
-
-    // Permanent – do not retry
-    if (
-      msg.includes('not found') ||
-      msg.includes('not yet parsed') ||
-      msg.includes('application or resume file not found') ||
-      msg.includes('already in progress') ||
-      msg.includes('is in progress') ||
-      msg.includes('unsupported') ||
-      msg.includes('no recording') ||
-      msg.includes('not uploaded') ||
-      msg.includes('has not completed') ||
-      msg.includes('no evaluation criteria') ||
-      msg.includes('no answer exists') ||
-      msg.includes('invalid transcription') ||
-      msg.includes('invalid evaluation')
-    ) {
-      return false;
-    }
-
-    // Network / HTTP 5xx style – retry
-    const anyErr = error as any;
-    if (
-      anyErr.code &&
-      [
-        'ECONNRESET',
-        'ETIMEDOUT',
-        'ECONNREFUSED',
-        'ENOTFOUND',
-        'EAI_AGAIN',
-      ].includes(anyErr.code)
-    ) {
-      return true;
-    }
-    if (anyErr.response?.status >= 500) return true;
-    if (anyErr.status >= 500) return true;
-
-    // Default: treat unexpected errors as transient so queue can retry
-    return true;
-  }
+  // ==========================================
+  // CONTROLLER METHODS
+  // ==========================================
 
   // ==================== RESUME PARSE ====================
+  // POST /worker/resume-parse
   async runResumeParse(data: ApplicationTaskJobData) {
     const { applicationId, jobId, jobProcessingId, taskId } = data;
 
@@ -189,6 +145,7 @@ export class ProcessingExecutorService {
   }
 
   // ==================== RESUME ANALYSIS ====================
+  // POST /worker/resume-analysis
   async runResumeAnalysis(data: ApplicationTaskJobData) {
     const { applicationId, jobId, jobProcessingId, taskId } = data;
 
@@ -265,6 +222,7 @@ export class ProcessingExecutorService {
   }
 
   // ==================== RANKING ====================
+  // POST /worker/ranking
   async runRanking(data: JobWideTaskJobData) {
     const { jobId, jobProcessingId } = data;
 
@@ -294,7 +252,62 @@ export class ProcessingExecutorService {
     }
   }
 
+  // ==================== SHORTLISTING ====================
+  // POST /worker/shortlisting
+  async runShortlisting(data: JobWideTaskJobData) {
+    const { jobId, jobProcessingId } = data;
+
+    await this.jobProcessingService.setCurrentTask(
+      jobId,
+      ProcessingTaskType.SHORTLISTING,
+    );
+
+    const task = await this.taskService.createJobTask(
+      jobProcessingId,
+      ProcessingTaskType.SHORTLISTING,
+    );
+    await this.taskService.markRunning(task.id);
+
+    try {
+      const job = await this.db.job.findUnique({
+        where: { id: jobId },
+        select: {
+          applicationDeadline: true,
+          status: true,
+          aiConfig: {
+            select: {
+              enableAutoShortlisting: true,
+              shortlistLimit: true,
+              minimumMatchScore: true,
+            },
+          },
+        },
+      });
+
+      const deadlinePassed =
+        job?.applicationDeadline != null &&
+        new Date(job.applicationDeadline) <= new Date();
+
+      const shouldAutoShortlist =
+        !!job?.aiConfig?.enableAutoShortlisting && deadlinePassed;
+
+      if (shouldAutoShortlist) {
+        await this.shortlistingService.runAutoShortlistForJob(jobId);
+      }
+
+      await this.taskService.markCompleted(task.id);
+      await this.jobProcessingService.markJobWideComplete(jobId);
+
+      return { success: true };
+    } catch (error) {
+      await this.taskService.markFailed(task.id, error);
+      await this.jobProcessingService.markJobWideFailed(jobId, error);
+      throw error;
+    }
+  }
+
   // ==================== CLOSE JOB (Deadline) ====================
+  // POST /worker/close-job
   async runCloseJob(data: { jobId: string }) {
     const { jobId } = data;
 
@@ -361,60 +374,8 @@ export class ProcessingExecutorService {
     return result;
   }
 
-  // ==================== SHORTLISTING ====================
-  async runShortlisting(data: JobWideTaskJobData) {
-    const { jobId, jobProcessingId } = data;
-
-    await this.jobProcessingService.setCurrentTask(
-      jobId,
-      ProcessingTaskType.SHORTLISTING,
-    );
-
-    const task = await this.taskService.createJobTask(
-      jobProcessingId,
-      ProcessingTaskType.SHORTLISTING,
-    );
-    await this.taskService.markRunning(task.id);
-
-    try {
-      const job = await this.db.job.findUnique({
-        where: { id: jobId },
-        select: {
-          applicationDeadline: true,
-          status: true,
-          aiConfig: {
-            select: {
-              enableAutoShortlisting: true,
-              shortlistLimit: true,
-              minimumMatchScore: true,
-            },
-          },
-        },
-      });
-
-      const deadlinePassed =
-        job?.applicationDeadline != null &&
-        new Date(job.applicationDeadline) <= new Date();
-
-      const shouldAutoShortlist =
-        !!job?.aiConfig?.enableAutoShortlisting && deadlinePassed;
-
-      if (shouldAutoShortlist) {
-        await this.shortlistingService.runAutoShortlistForJob(jobId);
-      }
-
-      await this.taskService.markCompleted(task.id);
-      await this.jobProcessingService.markJobWideComplete(jobId);
-
-      return { success: true };
-    } catch (error) {
-      await this.taskService.markFailed(task.id, error);
-      await this.jobProcessingService.markJobWideFailed(jobId, error);
-      throw error;
-    }
-  }
-
   // ==================== QUESTION GENERATION ====================
+  // POST /worker/generate-questions
   async runQuestionGeneration(data: QuestionGenerationJobData) {
     const { interviewId } = data;
 
@@ -437,6 +398,7 @@ export class ProcessingExecutorService {
   }
 
   // ==================== ANSWER TRANSCRIPTION ====================
+  // POST /worker/transcribe-answer
   async runAnswerTranscription(data: AnswerTranscriptionJobData) {
     const { interviewId, questionId } = data;
 
@@ -478,6 +440,7 @@ export class ProcessingExecutorService {
   }
 
   // ==================== ANSWER EVALUATION ====================
+  // POST /worker/evaluate-answer
   async runAnswerEvaluation(data: AnswerEvaluationJobData) {
     const { interviewId, questionId } = data;
 
@@ -504,6 +467,63 @@ export class ProcessingExecutorService {
         error: error instanceof Error ? error.message : String(error),
       };
     }
+  }
+
+  // ==========================================
+  // CROSS-MODULE METHODS
+  // ==========================================
+
+  // ==========================================
+  // PRIVATE HELPER METHODS
+  // ==========================================
+
+  /**
+   * Transient errors should be retried by BullMQ / QStash.
+   * Permanent business errors should not.
+   */
+  private isTransientError(error: unknown): boolean {
+    if (!(error instanceof Error)) return true;
+
+    const msg = error.message.toLowerCase();
+
+    // Permanent – do not retry
+    if (
+      msg.includes('not found') ||
+      msg.includes('not yet parsed') ||
+      msg.includes('application or resume file not found') ||
+      msg.includes('already in progress') ||
+      msg.includes('is in progress') ||
+      msg.includes('unsupported') ||
+      msg.includes('no recording') ||
+      msg.includes('not uploaded') ||
+      msg.includes('has not completed') ||
+      msg.includes('no evaluation criteria') ||
+      msg.includes('no answer exists') ||
+      msg.includes('invalid transcription') ||
+      msg.includes('invalid evaluation')
+    ) {
+      return false;
+    }
+
+    // Network / HTTP 5xx style – retry
+    const anyErr = error as any;
+    if (
+      anyErr.code &&
+      [
+        'ECONNRESET',
+        'ETIMEDOUT',
+        'ECONNREFUSED',
+        'ENOTFOUND',
+        'EAI_AGAIN',
+      ].includes(anyErr.code)
+    ) {
+      return true;
+    }
+    if (anyErr.response?.status >= 500) return true;
+    if (anyErr.status >= 500) return true;
+
+    // Default: treat unexpected errors as transient so queue can retry
+    return true;
   }
 
   private async isRankingReady(

@@ -24,21 +24,7 @@ export class PublicInterviewController {
     private readonly publicInterviewService: PublicInterviewService,
   ) {}
 
-  // POST /public/interviews/:id/invitation-extension-requests
-  @Throttle({ default: { limit: 5, ttl: 60_000 } })
-  @Post(':id/invitation-extension-requests')
-  requestInvitationExtension(
-    @Param('id', ParseUUIDPipe) interviewId: string,
-    @Body() body: CreateInterviewExtensionRequestDto,
-  ) {
-    return this.publicInterviewService.requestInvitationExtension(
-      interviewId,
-      body.token,
-      body.reason,
-    );
-  }
-
-  // GET /public/interviews/:id/preview?token=<token>
+  // Preview Interview
   @Get(':id/preview')
   preview(
     @Param('id', ParseUUIDPipe) interviewId: string,
@@ -50,9 +36,9 @@ export class PublicInterviewController {
     );
   }
 
-  // POST /public/interviews/:id/request-otp
-  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  // Request Interview OTP
   @Post(':id/request-otp')
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
   requestOtp(
     @Param('id', ParseUUIDPipe) interviewId: string,
     @Body() body: RequestOtpDto,
@@ -60,9 +46,9 @@ export class PublicInterviewController {
     return this.publicInterviewService.requestOtp(interviewId, body.token);
   }
 
-  // POST /public/interviews/:id/verify-otp
-  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  // Verify Interview OTP
   @Post(':id/verify-otp')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   async verifyOtp(
     @Param('id', ParseUUIDPipe) interviewId: string,
     @Body() body: VerifyOtpDto,
@@ -85,5 +71,19 @@ export class PublicInterviewController {
     });
 
     return response;
+  }
+
+  // Request Invitation Extension
+  @Post(':id/invitation-extension-requests')
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  requestInvitationExtension(
+    @Param('id', ParseUUIDPipe) interviewId: string,
+    @Body() body: CreateInterviewExtensionRequestDto,
+  ) {
+    return this.publicInterviewService.requestInvitationExtension(
+      interviewId,
+      body.token,
+      body.reason,
+    );
   }
 }

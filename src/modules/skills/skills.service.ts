@@ -21,6 +21,11 @@ const normalize = (str: string) => str.trim().toLowerCase();
 export class SkillsService {
   constructor(private db: DatabaseService) {}
 
+  // ==========================================
+  // CONTROLLER METHODS
+  // ==========================================
+
+  // POST /skills
   async create(createSkillDto: CreateSkillDto) {
     try {
       return await this.db.skill.create({
@@ -43,6 +48,7 @@ export class SkillsService {
     }
   }
 
+  // GET /skills
   async findAll(query: FindSkillsDto) {
     const where: Prisma.SkillWhereInput = {};
 
@@ -67,6 +73,7 @@ export class SkillsService {
     });
   }
 
+  // GET /skills/categories
   async findCategories() {
     const skills = await this.db.skill.findMany({
       select: { category: true },
@@ -77,6 +84,7 @@ export class SkillsService {
     return skills.map((s) => s.category);
   }
 
+  // GET /skills/:id
   async findOne(id: string) {
     const skill = await this.db.skill.findUnique({
       where: { id },
@@ -90,6 +98,7 @@ export class SkillsService {
     return skill;
   }
 
+  // PATCH /skills/:id
   async update(id: string, updateSkillDto: UpdateSkillDto) {
     try {
       return await this.db.skill.update({
@@ -127,6 +136,7 @@ export class SkillsService {
     }
   }
 
+  // DELETE /skills/:id
   async remove(id: string) {
     try {
       await this.db.skill.delete({
@@ -142,4 +152,12 @@ export class SkillsService {
       throw error;
     }
   }
+
+  // ==========================================
+  // CROSS-MODULE METHODS
+  // ==========================================
+
+  // ==========================================
+  // PRIVATE HELPER METHODS
+  // ==========================================
 }

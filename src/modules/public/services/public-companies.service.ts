@@ -11,17 +11,32 @@ export class PublicCompaniesService {
     private readonly jobsService: JobsService,
   ) {}
 
+  // ==========================================
+  // CONTROLLER METHODS
+  // ==========================================
+
+  // GET /public/companies
   async findAll(query: PublicCompaniesQueryDto) {
     return this.companyService.findPublicCompanies(query);
   }
 
+  // GET /public/companies/:companySlug
   async findOne(companySlug: string) {
     return this.companyService.findPublicCompanyBySlug(companySlug);
   }
 
+  // GET /public/companies/:companySlug/jobs
   async findJobs(companySlug: string, query: PublicJobsQueryDto) {
     const company =
       await this.companyService.findPublicCompanyBySlug(companySlug);
     return this.jobsService.findPublicJobsByCompanyId(company.id, query);
   }
+
+  // ==========================================
+  // CROSS-MODULE METHODS
+  // ==========================================
+
+  // ==========================================
+  // PRIVATE HELPER METHODS
+  // ==========================================
 }

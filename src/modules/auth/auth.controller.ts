@@ -1,4 +1,6 @@
 import { Body, Controller, Get, Post, Res, UseGuards } from '@nestjs/common';
+import type { Response } from 'express';
+import { UsersService } from '../users/users.service';
 import { AuthService } from './auth.service';
 import { User } from './decorators/user.decorator';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
@@ -11,8 +13,6 @@ import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { LocalAuthGuard } from './guards/local-auth.guard';
 import type { AuthenticatedUser } from './interfaces/authenticated-user.interface';
 import type { JwtPayload } from './interfaces/jwt-payload.interface';
-import { UsersService } from '../users/users.service';
-import type { Response } from 'express';
 
 @Controller('auth')
 export class AuthController {
@@ -21,11 +21,13 @@ export class AuthController {
     private readonly usersService: UsersService,
   ) {}
 
+  // Register User
   @Post('register')
   register(@Body() registerDto: RegisterDto) {
     return this.authService.initiateRegister(registerDto);
   }
 
+  // Verify Email
   @Post('verify-email')
   verifyEmail(@Body() verifyEmailDto: VerifyEmailDto) {
     return this.authService.verifyEmail(
@@ -34,27 +36,15 @@ export class AuthController {
     );
   }
 
+  // Resend Verification OTP
   @Post('resend-otp')
   resendOtp(@Body() resendOtpDto: ResendOtpDto) {
     return this.authService.resendOtp(resendOtpDto.email);
   }
 
-  @Post('forgot-password')
-  forgotPassword(@Body() forgotPasswordDto: ForgotPasswordDto) {
-    return this.authService.forgotPassword(forgotPasswordDto.email);
-  }
-
-  @Post('reset-password')
-  resetPassword(@Body() resetPasswordDto: ResetPasswordDto) {
-    return this.authService.resetPassword(
-      resetPasswordDto.email,
-      resetPasswordDto.otp,
-      resetPasswordDto.newPassword,
-    );
-  }
-
-  @UseGuards(LocalAuthGuard)
+  // Log In
   @Post('login')
+  @UseGuards(LocalAuthGuard)
   async login(
     @Body() loginDto: LoginDto,
     @User() user: AuthenticatedUser | undefined,
@@ -78,15 +68,33 @@ export class AuthController {
     return { user: userData };
   }
 
+  // Log Out
   @Post('logout')
   logout(@Res({ passthrough: true }) res: Response) {
     res.clearCookie('token', { path: '/' });
     return { message: 'Logged out successfully' };
   }
 
-  @UseGuards(JwtAuthGuard)
+  // Get Current Session
   @Get('session')
+  @UseGuards(JwtAuthGuard)
   getSession(@User() user: JwtPayload) {
     return this.usersService.findOne(user.sub);
+  }
+
+  // Request Password Reset
+  @Post('forgot-password')
+  forgotPassword(@Body() forgotPasswordDto: ForgotPasswordDto) {
+    return this.authService.forgotPassword(forgotPasswordDto.email);
+  }
+
+  // Reset Password
+  @Post('reset-password')
+  resetPassword(@Body() resetPasswordDto: ResetPasswordDto) {
+    return this.authService.resetPassword(
+      resetPasswordDto.email,
+      resetPasswordDto.otp,
+      resetPasswordDto.newPassword,
+    );
   }
 }

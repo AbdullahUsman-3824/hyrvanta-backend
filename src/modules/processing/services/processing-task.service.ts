@@ -11,6 +11,14 @@ import { DatabaseService } from '../../../database/database.service';
 export class ProcessingTaskService {
   constructor(private readonly db: DatabaseService) {}
 
+  // ==========================================
+  // CONTROLLER METHODS
+  // ==========================================
+
+  // ==========================================
+  // CROSS-MODULE METHODS
+  // ==========================================
+
   createApplicationTask(
     jobProcessingId: string,
     applicationId: string,
@@ -180,4 +188,8 @@ export class ProcessingTaskService {
       },
     });
   }
+
+  // ==========================================
+  // PRIVATE HELPER METHODS
+  // ==========================================
 }

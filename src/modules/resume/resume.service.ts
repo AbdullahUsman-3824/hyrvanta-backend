@@ -61,9 +61,14 @@ export class ResumeService {
     private readonly supabaseService: SupabaseService,
   ) {}
 
+  // ==========================================
+  // CONTROLLER METHODS
+  // ==========================================
+
   /**
    * Parse-only, no persistence. Used by POST /resume/parse for the public
    */
+  // POST /resume/parse
   async parseResumePreview(
     file: UploadedResumeFileDto,
   ): Promise<ResumeParsePreviewDto> {
@@ -78,6 +83,10 @@ export class ResumeService {
 
     return this.buildAutofillResponse(parsed);
   }
+
+  // ==========================================
+  // CROSS-MODULE METHODS
+  // ==========================================
 
   /**
    * Uploads the file to Supabase AND creates the resume row, in one call
@@ -201,11 +210,7 @@ export class ResumeService {
   /**
    * After FastAPI parse succeeds: persist structured data on the resume.
    */
-  async saveParsedData(
-    resumeId: string,
-    parsed: ResumeData,
-    db: Db = this.db,
-  ) {
+  async saveParsedData(resumeId: string, parsed: ResumeData, db: Db = this.db) {
     const extractedSkills = Array.from(
       new Map(
         (parsed.skills ?? [])
@@ -317,7 +322,9 @@ export class ResumeService {
     });
   }
 
-  // ─── Private helpers ────────────────────────────────────────────────────
+  // ==========================================
+  // PRIVATE HELPER METHODS
+  // ==========================================
 
   private async uploadToSupabase(file: UploadedResumeFileDto): Promise<string> {
     const supabase = this.supabaseService.getClient();
@@ -341,9 +348,7 @@ export class ResumeService {
     return data.publicUrl;
   }
 
-  private buildAutofillResponse(
-    parsed: ResumeData,
-  ): ResumeParsePreviewDto {
+  private buildAutofillResponse(parsed: ResumeData): ResumeParsePreviewDto {
     const basics = parsed.basics ?? ({} as ResumeData['basics']);
     const fullName = this.normalizeText(basics.fullName) ?? 'Unknown';
     const { firstName, lastName } = this.splitName(fullName);
@@ -428,9 +433,7 @@ export class ResumeService {
     }));
   }
 
-  private extractSkills(
-    skills: ResumeData['skills'],
-  ): AutofillSkillDto[] {
+  private extractSkills(skills: ResumeData['skills']): AutofillSkillDto[] {
     if (!Array.isArray(skills)) return [];
 
     const seen = new Set<string>();

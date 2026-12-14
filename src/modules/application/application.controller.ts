@@ -15,9 +15,10 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor, FilesInterceptor } from '@nestjs/platform-express';
-import { plainToInstance } from 'class-transformer';
-import { validate } from 'class-validator';
 import type { Express } from 'express';
+import { parseMultipartJson } from '../../common/helpers/parse-multipart-json';
+import { requireCompanyId } from '../../common/helpers/require-company-id';
+import { RESUME_UPLOAD_OPTIONS } from '../../common/helpers/resume-upload';
 import { User } from '../auth/decorators/user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import type { JwtPayload } from '../auth/interfaces/jwt-payload.interface';
@@ -25,33 +26,12 @@ import { RecruiterRoleGuard } from '../company/guards/recruiter-role.guard';
 import { ApplicationService } from './application.service';
 import { ApplyWithParsedDto } from './dto/apply-with-parsed.dto';
 import { BulkShortlistDto } from './dto/bulk-shortlist.dto';
-import { FindJobApplicationsQueryDto } from './dto/find-job-applications-query.dto';
 import { FindHiredQueryDto } from './dto/find-hired-query.dto';
+import { FindJobApplicationsQueryDto } from './dto/find-job-applications-query.dto';
 import { HireApplicationDto } from './dto/hire-application.dto';
 import { ShortlistListQueryDto } from './dto/shortlist-list-query.dto';
 import { ShortlistTopDto } from './dto/shortlist-top.dto';
 import { ShortlistingService } from './shortlisting.service';
-
-const ALLOWED_RESUME_MIME_TYPES = [
-  'application/pdf',
-  'application/msword',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-];
-
-const RESUME_FILE_FILTER = (
-  _req: unknown,
-  file: Express.Multer.File,
-  cb: (error: Error | null, acceptFile: boolean) => void,
-) => {
-  if (ALLOWED_RESUME_MIME_TYPES.includes(file.mimetype)) {
-    cb(null, true);
-  } else {
-    cb(
-      new BadRequestException('Only PDF, DOC, and DOCX files are allowed'),
-      false,
-    );
-  }
-};
 
 @Controller('application')
 @UseGuards(JwtAuthGuard, RecruiterRoleGuard)
@@ -63,78 +43,10 @@ export class ApplicationController {
 
   // ─── Application ────────────────────────────────────────────────────
 
-  // GET /application/hired
-  @Get('hired')
-  findHired(@User() user: JwtPayload, @Query() query: FindHiredQueryDto) {
-    return this.applicationService.findHired(
-      this.requireCompanyId(user),
-      query,
-    );
-  }
-
-  // GET /application/jobs/:jobId
-  @Get('jobs/:jobId')
-  findAllByJob(
-    @User() user: JwtPayload,
-    @Param('jobId', ParseUUIDPipe) jobId: string,
-    @Query() query: FindJobApplicationsQueryDto,
-  ) {
-    return this.applicationService.findAllByJob(
-      this.requireCompanyId(user),
-      jobId,
-      query,
-    );
-  }
-
-  // GET /application/jobs/:jobId/shortlisted
-  @Get('jobs/:jobId/shortlisted')
-  getShortlisted(
-    @User() user: JwtPayload,
-    @Param('jobId', ParseUUIDPipe) jobId: string,
-    @Query() query: ShortlistListQueryDto,
-  ) {
-    return this.applicationService.getShortlisted(
-      this.requireCompanyId(user),
-      jobId,
-      query,
-    );
-  }
-
-  // GET /application/jobs/:jobId/rejected
-  @Get('jobs/:jobId/rejected')
-  getRejected(
-    @User() user: JwtPayload,
-    @Param('jobId', ParseUUIDPipe) jobId: string,
-    @Query() query: ShortlistListQueryDto,
-  ) {
-    return this.applicationService.getRejected(
-      this.requireCompanyId(user),
-      jobId,
-      query,
-    );
-  }
-
-  // GET /application/:id
-  @Get(':id')
-  getApplication(
-    @User() user: JwtPayload,
-    @Param('id', ParseUUIDPipe) applicationId: string,
-  ) {
-    return this.applicationService.getApplication(
-      this.requireCompanyId(user),
-      applicationId,
-    );
-  }
-
-  // POST /application/apply
+  // Create Application From Parsed Resume
   @Post('apply')
   @HttpCode(HttpStatus.CREATED)
-  @UseInterceptors(
-    FileInterceptor('file', {
-      limits: { fileSize: 10 * 1024 * 1024 },
-      fileFilter: RESUME_FILE_FILTER,
-    }),
-  )
+  @UseInterceptors(FileInterceptor('file', RESUME_UPLOAD_OPTIONS))
   async applyWithParsedData(
     @UploadedFile() file: Express.Multer.File,
     @Body('data') rawData: string,
@@ -142,37 +54,16 @@ export class ApplicationController {
     if (!file) {
       throw new BadRequestException('Resume file is required');
     }
-    if (!rawData) {
-      throw new BadRequestException('Missing application data');
-    }
 
-    let parsedBody: unknown;
-    try {
-      parsedBody = JSON.parse(rawData);
-    } catch {
-      throw new BadRequestException('Invalid JSON in "data" field');
-    }
-
-    const dto = plainToInstance(ApplyWithParsedDto, parsedBody);
-    const errors = await validate(dto);
-    if (errors.length > 0) {
-      throw new BadRequestException(
-        errors.flatMap((e) => Object.values(e.constraints ?? {})),
-      );
-    }
+    const dto = await parseMultipartJson(ApplyWithParsedDto, rawData);
 
     return this.applicationService.applyWithParsedData(dto, file);
   }
 
-  // POST /application/jobs/:jobId/bulk
+  // Bulk Import Resumes For Job
   @Post('jobs/:jobId/bulk')
   @HttpCode(HttpStatus.ACCEPTED)
-  @UseInterceptors(
-    FilesInterceptor('files', 100, {
-      limits: { fileSize: 10 * 1024 * 1024 },
-      fileFilter: RESUME_FILE_FILTER,
-    }),
-  )
+  @UseInterceptors(FilesInterceptor('files', 100, RESUME_UPLOAD_OPTIONS))
   bulkImport(
     @User() user: JwtPayload,
     @Param('jobId', ParseUUIDPipe) jobId: string,
@@ -184,14 +75,89 @@ export class ApplicationController {
 
     return this.applicationService.bulkImportResumes(
       jobId,
-      this.requireCompanyId(user),
+      requireCompanyId(user),
       files,
+    );
+  }
+
+  // Get All Applications For Job
+  @Get('jobs/:jobId')
+  findAllByJob(
+    @User() user: JwtPayload,
+    @Param('jobId', ParseUUIDPipe) jobId: string,
+    @Query() query: FindJobApplicationsQueryDto,
+  ) {
+    return this.applicationService.findAllByJob(
+      requireCompanyId(user),
+      jobId,
+      query,
+    );
+  }
+
+  // Get Shortlisted Applications For Job
+  @Get('jobs/:jobId/shortlisted')
+  getShortlisted(
+    @User() user: JwtPayload,
+    @Param('jobId', ParseUUIDPipe) jobId: string,
+    @Query() query: ShortlistListQueryDto,
+  ) {
+    return this.applicationService.getShortlisted(
+      requireCompanyId(user),
+      jobId,
+      query,
+    );
+  }
+
+  // Get Rejected Applications For Job
+  @Get('jobs/:jobId/rejected')
+  getRejected(
+    @User() user: JwtPayload,
+    @Param('jobId', ParseUUIDPipe) jobId: string,
+    @Query() query: ShortlistListQueryDto,
+  ) {
+    return this.applicationService.getRejected(
+      requireCompanyId(user),
+      jobId,
+      query,
+    );
+  }
+
+  // Get Hired Applications
+  @Get('hired')
+  findHired(@User() user: JwtPayload, @Query() query: FindHiredQueryDto) {
+    return this.applicationService.findHired(requireCompanyId(user), query);
+  }
+
+  // Get Application By ID
+  @Get(':id')
+  getApplication(
+    @User() user: JwtPayload,
+    @Param('id', ParseUUIDPipe) applicationId: string,
+  ) {
+    return this.applicationService.getApplication(
+      requireCompanyId(user),
+      applicationId,
+    );
+  }
+
+  // Hire Applicant
+  @Post(':id/hire')
+  @HttpCode(HttpStatus.OK)
+  hireApplication(
+    @User() user: JwtPayload,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: HireApplicationDto,
+  ) {
+    return this.applicationService.hireApplication(
+      requireCompanyId(user),
+      id,
+      dto,
     );
   }
 
   // ─── Shortlist ──────────────────────────────────────────────────────
 
-  // POST /application/jobs/:jobId/shortlist-top
+  // Shortlist Top Applicants
   @Post('jobs/:jobId/shortlist-top')
   @HttpCode(HttpStatus.OK)
   shortlistTop(
@@ -199,14 +165,13 @@ export class ApplicationController {
     @Param('jobId', ParseUUIDPipe) jobId: string,
     @Body() dto: ShortlistTopDto,
   ) {
-    const companyId = this.requireCompanyId(user);
     return this.shortlistingService.shortlistTopN(jobId, dto.count, {
       auto: false,
-      companyId,
+      companyId: requireCompanyId(user),
     });
   }
 
-  // POST /application/jobs/:jobId/bulk-shortlist
+  // Bulk Shortlist Applications
   @Post('jobs/:jobId/bulk-shortlist')
   @HttpCode(HttpStatus.OK)
   bulkShortlist(
@@ -217,11 +182,11 @@ export class ApplicationController {
     return this.shortlistingService.bulkShortlist(
       jobId,
       dto.applicationIds,
-      this.requireCompanyId(user),
+      requireCompanyId(user),
     );
   }
 
-  // POST /application/jobs/:jobId/finalize-shortlist
+  // Finalize Shortlist
   @Post('jobs/:jobId/finalize-shortlist')
   @HttpCode(HttpStatus.OK)
   finalizeShortlist(
@@ -229,58 +194,28 @@ export class ApplicationController {
     @Param('jobId', ParseUUIDPipe) jobId: string,
   ) {
     return this.applicationService.finalizeShortlist(
-      this.requireCompanyId(user),
+      requireCompanyId(user),
       jobId,
     );
   }
 
-  // POST /application/:id/shortlist
+  // Shortlist Application
   @Post(':id/shortlist')
   @HttpCode(HttpStatus.OK)
   shortlistOne(
     @User() user: JwtPayload,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
-    return this.shortlistingService.shortlistOne(
-      id,
-      this.requireCompanyId(user),
-    );
+    return this.shortlistingService.shortlistOne(id, requireCompanyId(user));
   }
 
-  // POST /application/:id/hire
-  @Post(':id/hire')
-  @HttpCode(HttpStatus.OK)
-  hireApplication(
-    @User() user: JwtPayload,
-    @Param('id', ParseUUIDPipe) id: string,
-    @Body() dto: HireApplicationDto,
-  ) {
-    return this.applicationService.hireApplication(
-      this.requireCompanyId(user),
-      id,
-      dto,
-    );
-  }
-
-  // POST /application/:id/unshortlist
+  // Remove Application From Shortlist
   @Post(':id/unshortlist')
   @HttpCode(HttpStatus.OK)
   unshortlistOne(
     @User() user: JwtPayload,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
-    return this.shortlistingService.unshortlistOne(
-      id,
-      this.requireCompanyId(user),
-    );
-  }
-
-  // ─── Helpers ────────────────────────────────────────────────────────
-
-  private requireCompanyId(user: JwtPayload): string {
-    if (!user.companyId) {
-      throw new BadRequestException('Recruiter must belong to a company');
-    }
-    return user.companyId;
+    return this.shortlistingService.unshortlistOne(id, requireCompanyId(user));
   }
 }

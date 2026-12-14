@@ -1,4 +1,6 @@
+import { ForbiddenException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { UsersController } from './users.controller';
 import { UsersService } from './users.service';
 
@@ -27,7 +29,10 @@ describe('UsersController', () => {
           useValue: usersService,
         },
       ],
-    }).compile();
+    })
+      .overrideGuard(JwtAuthGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
 
     controller = module.get<UsersController>(UsersController);
   });
@@ -42,30 +47,45 @@ describe('UsersController', () => {
     expect(usersService.findAll).toHaveBeenCalled();
   });
 
-  it('findOne delegates numeric id to service', async () => {
-    await controller.findOne('11111111-1111-1111-1111-111111111111');
+  const user = (sub: string) => ({ sub, email: 'user@example.com' });
 
-    expect(usersService.findOne).toHaveBeenCalledWith(
-      '11111111-1111-1111-1111-111111111111',
-    );
+  it('findOne delegates own id to service', async () => {
+    const id = '11111111-1111-1111-1111-111111111111';
+    await controller.findOne(user(id), id);
+
+    expect(usersService.findOne).toHaveBeenCalledWith(id);
   });
 
-  it('update delegates id and dto to service', async () => {
+  it('update delegates own id and dto to service', async () => {
+    const id = '22222222-2222-2222-2222-222222222222';
     const dto = { fullName: 'Updated Name' };
 
-    await controller.update('22222222-2222-2222-2222-222222222222', dto);
+    await controller.update(user(id), id, dto);
 
-    expect(usersService.update).toHaveBeenCalledWith(
-      '22222222-2222-2222-2222-222222222222',
-      dto,
-    );
+    expect(usersService.update).toHaveBeenCalledWith(id, dto);
   });
 
-  it('remove delegates numeric id to service', async () => {
-    await controller.remove('33333333-3333-3333-3333-333333333333');
+  it('remove delegates own id to service', async () => {
+    const id = '33333333-3333-3333-3333-333333333333';
+    await controller.remove(user(id), id);
 
-    expect(usersService.remove).toHaveBeenCalledWith(
-      '33333333-3333-3333-3333-333333333333',
-    );
+    expect(usersService.remove).toHaveBeenCalledWith(id);
+  });
+
+  it('rejects access to another user account', () => {
+    const other = '44444444-4444-4444-4444-444444444444';
+
+    expect(() =>
+      controller.update(
+        user('11111111-1111-1111-1111-111111111111'),
+        other,
+        {},
+      ),
+    ).toThrow(ForbiddenException);
+    expect(() =>
+      controller.remove(user('11111111-1111-1111-1111-111111111111'), other),
+    ).toThrow(ForbiddenException);
+    expect(usersService.update).not.toHaveBeenCalled();
+    expect(usersService.remove).not.toHaveBeenCalled();
   });
 });

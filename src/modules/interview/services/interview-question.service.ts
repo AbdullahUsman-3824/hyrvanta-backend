@@ -26,6 +26,14 @@ export class InterviewQuestionService {
     private readonly fastApi: FastApiService,
   ) {}
 
+  // ==========================================
+  // CONTROLLER METHODS
+  // ==========================================
+
+  // ==========================================
+  // CROSS-MODULE METHODS
+  // ==========================================
+
   async generateQuestions(interviewId: string) {
     const interview = await this.db.interview.findUnique({
       where: { id: interviewId },
@@ -101,6 +109,10 @@ export class InterviewQuestionService {
       questions: response.questions,
     };
   }
+
+  // ==========================================
+  // PRIVATE HELPER METHODS
+  // ==========================================
 
   private buildJobContext(job: {
     title: string;

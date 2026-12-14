@@ -4,49 +4,60 @@ import {
   Delete,
   Get,
   Param,
+  ParseUUIDPipe,
   Patch,
   Post,
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { SkillsService } from './skills.service';
-import { CreateSkillDto } from './dto/create-skill.dto';
-import { UpdateSkillDto } from './dto/update-skill.dto';
-import { FindSkillsDto } from './dto/find-skills.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RecruiterRoleGuard } from '../company/guards/recruiter-role.guard';
+import { CreateSkillDto } from './dto/create-skill.dto';
+import { FindSkillsDto } from './dto/find-skills.dto';
+import { UpdateSkillDto } from './dto/update-skill.dto';
+import { SkillsService } from './skills.service';
 
 @Controller('skills')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, RecruiterRoleGuard)
 export class SkillsController {
   constructor(private readonly skillsService: SkillsService) {}
 
+  // Create Skill
   @Post()
   create(@Body() createSkillDto: CreateSkillDto) {
     return this.skillsService.create(createSkillDto);
   }
 
+  // Get All Skills
   @Get()
   findAll(@Query() query: FindSkillsDto) {
     return this.skillsService.findAll(query);
   }
 
+  // Get Skill Categories
   @Get('categories')
   findCategories() {
     return this.skillsService.findCategories();
   }
 
+  // Get Skill By ID
   @Get(':id')
-  findOne(@Param('id') id: string) {
+  findOne(@Param('id', ParseUUIDPipe) id: string) {
     return this.skillsService.findOne(id);
   }
 
+  // Update Skill
   @Patch(':id')
-  update(@Param('id') id: string, @Body() updateSkillDto: UpdateSkillDto) {
+  update(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() updateSkillDto: UpdateSkillDto,
+  ) {
     return this.skillsService.update(id, updateSkillDto);
   }
 
+  // Delete Skill
   @Delete(':id')
-  remove(@Param('id') id: string) {
+  remove(@Param('id', ParseUUIDPipe) id: string) {
     return this.skillsService.remove(id);
   }
 }

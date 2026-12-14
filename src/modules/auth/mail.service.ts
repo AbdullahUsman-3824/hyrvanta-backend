@@ -24,11 +24,17 @@ const BRAND = {
 @Injectable()
 export class MailService {
   private readonly logger = new Logger(MailService.name);
+
   private readonly mailFrom: string;
+
   private readonly transporter: nodemailer.Transporter;
+
   private readonly smtpHost: string;
+
   private readonly smtpUser: string;
+
   private readonly smtpPass: string;
+
   private readonly frontendUrl: string;
 
   constructor(private readonly configService: ConfigService) {
@@ -53,147 +59,13 @@ export class MailService {
     });
   }
 
-  private ensureSmtpConfiguration(): void {
-    const missing: string[] = [];
-    if (!this.smtpHost) missing.push('SMTP_HOST');
-    if (!this.smtpUser) missing.push('SMTP_USER');
-    if (!this.smtpPass) missing.push('SMTP_PASS');
+  // ==========================================
+  // CONTROLLER METHODS
+  // ==========================================
 
-    if (missing.length > 0) {
-      throw new ServiceUnavailableException(
-        `Email service is not configured. Missing: ${missing.join(', ')}`,
-      );
-    }
-  }
-
-  private buildHtmlEmail({
-    title,
-    preheader,
-    bodyContent,
-    ctaText,
-    ctaLink,
-    companyName,
-    companyLogo,
-  }: {
-    title: string;
-    preheader: string;
-    bodyContent: string;
-    ctaText?: string;
-    ctaLink?: string;
-    companyName?: string;
-    companyLogo?: string;
-  }): string {
-    const logoInner = companyLogo
-      ? `<img src="${companyLogo}" alt="${companyName ?? 'Hyrvanta'}" width="40" height="40"
-            style="display:block;width:40px;height:40px;border-radius:10px;object-fit:contain;border:0;" />`
-      : `<span style="font-family:'Syne',system-ui,sans-serif;font-size:24px;
-               font-weight:800;color:${BRAND.white};letter-spacing:-0.5px;line-height:1;">
-           Eval<span style="color:${BRAND.cyan};">exa</span>
-         </span>`;
-
-    const logoBlock = `<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:0 auto;">
-        <tr>
-          <td align="center" style="text-align:center;">
-            ${logoInner}
-          </td>
-        </tr>
-      </table>`;
-
-    const ctaHtml =
-      ctaText && ctaLink
-        ? `<table role="presentation" cellpadding="0" cellspacing="0" align="center" style="margin:32px auto 16px;">
-             <tr>
-               <td align="center" style="background-color:${BRAND.primary};border-radius:8px;">
-                 <a href="${ctaLink}" target="_blank"
-                    style="display:inline-block;padding:14px 36px;
-                           font-family:'DM Sans',system-ui,sans-serif;
-                           font-size:15px;font-weight:700;color:${BRAND.bgCard};
-                           text-decoration:none;border-radius:8px;">
-                   ${ctaText}
-                 </a>
-               </td>
-             </tr>
-           </table>`
-        : '';
-
-    return `<!DOCTYPE html>
-<html lang="en" xmlns="http://www.w3.org/1999/xhtml">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="color-scheme" content="dark light" />
-  <meta name="supported-color-schemes" content="dark light" />
-  <title>${title}</title>
-  <style>
-    @import url('https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=DM+Sans:wght@400;500;600;700&display=swap');
-    body, table, td, a { -webkit-text-size-adjust:100%; -ms-text-size-adjust:100%; }
-    table, td { mso-table-lspace:0pt; mso-table-rspace:0pt; }
-    img { -ms-interpolation-mode:bicubic; border:0; height:auto; line-height:100%; outline:none; text-decoration:none; }
-    a { color:${BRAND.cyan}; text-decoration:none; }
-    
-    @media screen and (max-width:600px) {
-      .container { width:100% !important; }
-      .px-mobile { padding-left:24px !important; padding-right:24px !important; }
-      .h1-mobile { font-size:28px !important; }
-      .otp-digits { font-size:32px !important; letter-spacing:8px !important; padding-left:8px !important; }
-    }
-  </style>
-</head>
-<body style="margin:0;padding:0;background-color:${BRAND.bgPage};font-family:'DM Sans',system-ui,-apple-system,sans-serif;color:${BRAND.textMuted};line-height:1.6;">
-
-  <div style="display:none;font-size:1px;color:${BRAND.bgPage};line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;">
-    ${preheader}
-  </div>
-
-  <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="background-color:${BRAND.bgPage};">
-    <tr>
-      <td align="center" style="padding:48px 16px;">
-        
-        <!-- MAIN CONTAINER -->
-        <table role="presentation" class="container" cellpadding="0" cellspacing="0" width="600" align="center"
-               style="max-width:600px;width:100%;margin:0 auto;background-color:${BRAND.bgCard};border-radius:16px;overflow:hidden;border:1px solid ${BRAND.border};box-shadow:0 20px 40px rgba(0,0,0,0.4);">
-          
-          <tr>
-            <td class="px-mobile" align="center" style="padding:40px 40px 24px;text-align:center;">
-              <div style="margin-bottom:16px;text-align:center;">${logoBlock}</div>
-              ${companyName ? `<div style="font-size:12px;color:${BRAND.textMuted};text-transform:uppercase;letter-spacing:2px;font-weight:600;text-align:center;">via ${companyName}</div>` : ''}
-            </td>
-          </tr>
-          <tr>
-            <td class="px-mobile" style="padding:0 40px 40px;">
-              <h1 class="h1-mobile"
-                  style="margin:0 0 24px;font-family:'Syne',system-ui,sans-serif;
-                         font-size:36px;font-weight:700;color:${BRAND.white};
-                         line-height:1.1;letter-spacing:-1px;text-align:center;">
-                ${title}
-              </h1>
-              
-              <div style="font-size:16px;color:${BRAND.textMuted};text-align:center;">
-                ${bodyContent}
-              </div>
-              
-              <div style="text-align:center;">
-                ${ctaHtml}
-              </div>
-            </td>
-          </tr>
-          <tr>
-            <td class="px-mobile" align="center" style="padding:24px 40px;background-color:${BRAND.bgNavy};border-top:1px solid ${BRAND.border};text-align:center;">
-              <p style="margin:0;font-size:13px;color:${BRAND.textMuted};text-align:center;">
-                Powered by <a href="${this.frontendUrl}" style="color:${BRAND.cyan};font-weight:600;">Hyrvanta</a>
-              </p>
-              <p style="margin:6px 0 0;font-size:11px;color:#64748B;text-align:center;">
-                AI-Powered Recruitment Platform
-              </p>
-            </td>
-          </tr>
-        </table>
-      </td>
-    </tr>
-  </table>
-</body>
-</html>`;
-  }
+  // ==========================================
+  // CROSS-MODULE METHODS
+  // ==========================================
 
   async sendVerificationOtp(email: string, otp: string): Promise<void> {
     this.ensureSmtpConfiguration();
@@ -501,5 +373,151 @@ export class MailService {
         `Failed to send selection email: ${message}`,
       );
     }
+  }
+
+  // ==========================================
+  // PRIVATE HELPER METHODS
+  // ==========================================
+
+  private ensureSmtpConfiguration(): void {
+    const missing: string[] = [];
+    if (!this.smtpHost) missing.push('SMTP_HOST');
+    if (!this.smtpUser) missing.push('SMTP_USER');
+    if (!this.smtpPass) missing.push('SMTP_PASS');
+
+    if (missing.length > 0) {
+      throw new ServiceUnavailableException(
+        `Email service is not configured. Missing: ${missing.join(', ')}`,
+      );
+    }
+  }
+
+  private buildHtmlEmail({
+    title,
+    preheader,
+    bodyContent,
+    ctaText,
+    ctaLink,
+    companyName,
+    companyLogo,
+  }: {
+    title: string;
+    preheader: string;
+    bodyContent: string;
+    ctaText?: string;
+    ctaLink?: string;
+    companyName?: string;
+    companyLogo?: string;
+  }): string {
+    const logoInner = companyLogo
+      ? `<img src="${companyLogo}" alt="${companyName ?? 'Hyrvanta'}" width="40" height="40"
+            style="display:block;width:40px;height:40px;border-radius:10px;object-fit:contain;border:0;" />`
+      : `<span style="font-family:'Syne',system-ui,sans-serif;font-size:24px;
+               font-weight:800;color:${BRAND.white};letter-spacing:-0.5px;line-height:1;">
+           Eval<span style="color:${BRAND.cyan};">exa</span>
+         </span>`;
+
+    const logoBlock = `<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:0 auto;">
+        <tr>
+          <td align="center" style="text-align:center;">
+            ${logoInner}
+          </td>
+        </tr>
+      </table>`;
+
+    const ctaHtml =
+      ctaText && ctaLink
+        ? `<table role="presentation" cellpadding="0" cellspacing="0" align="center" style="margin:32px auto 16px;">
+             <tr>
+               <td align="center" style="background-color:${BRAND.primary};border-radius:8px;">
+                 <a href="${ctaLink}" target="_blank"
+                    style="display:inline-block;padding:14px 36px;
+                           font-family:'DM Sans',system-ui,sans-serif;
+                           font-size:15px;font-weight:700;color:${BRAND.bgCard};
+                           text-decoration:none;border-radius:8px;">
+                   ${ctaText}
+                 </a>
+               </td>
+             </tr>
+           </table>`
+        : '';
+
+    return `<!DOCTYPE html>
+<html lang="en" xmlns="http://www.w3.org/1999/xhtml">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="dark light" />
+  <meta name="supported-color-schemes" content="dark light" />
+  <title>${title}</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=DM+Sans:wght@400;500;600;700&display=swap');
+    body, table, td, a { -webkit-text-size-adjust:100%; -ms-text-size-adjust:100%; }
+    table, td { mso-table-lspace:0pt; mso-table-rspace:0pt; }
+    img { -ms-interpolation-mode:bicubic; border:0; height:auto; line-height:100%; outline:none; text-decoration:none; }
+    a { color:${BRAND.cyan}; text-decoration:none; }
+    
+    @media screen and (max-width:600px) {
+      .container { width:100% !important; }
+      .px-mobile { padding-left:24px !important; padding-right:24px !important; }
+      .h1-mobile { font-size:28px !important; }
+      .otp-digits { font-size:32px !important; letter-spacing:8px !important; padding-left:8px !important; }
+    }
+  </style>
+</head>
+<body style="margin:0;padding:0;background-color:${BRAND.bgPage};font-family:'DM Sans',system-ui,-apple-system,sans-serif;color:${BRAND.textMuted};line-height:1.6;">
+
+  <div style="display:none;font-size:1px;color:${BRAND.bgPage};line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;">
+    ${preheader}
+  </div>
+
+  <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="background-color:${BRAND.bgPage};">
+    <tr>
+      <td align="center" style="padding:48px 16px;">
+        
+        <!-- MAIN CONTAINER -->
+        <table role="presentation" class="container" cellpadding="0" cellspacing="0" width="600" align="center"
+               style="max-width:600px;width:100%;margin:0 auto;background-color:${BRAND.bgCard};border-radius:16px;overflow:hidden;border:1px solid ${BRAND.border};box-shadow:0 20px 40px rgba(0,0,0,0.4);">
+          
+          <tr>
+            <td class="px-mobile" align="center" style="padding:40px 40px 24px;text-align:center;">
+              <div style="margin-bottom:16px;text-align:center;">${logoBlock}</div>
+              ${companyName ? `<div style="font-size:12px;color:${BRAND.textMuted};text-transform:uppercase;letter-spacing:2px;font-weight:600;text-align:center;">via ${companyName}</div>` : ''}
+            </td>
+          </tr>
+          <tr>
+            <td class="px-mobile" style="padding:0 40px 40px;">
+              <h1 class="h1-mobile"
+                  style="margin:0 0 24px;font-family:'Syne',system-ui,sans-serif;
+                         font-size:36px;font-weight:700;color:${BRAND.white};
+                         line-height:1.1;letter-spacing:-1px;text-align:center;">
+                ${title}
+              </h1>
+              
+              <div style="font-size:16px;color:${BRAND.textMuted};text-align:center;">
+                ${bodyContent}
+              </div>
+              
+              <div style="text-align:center;">
+                ${ctaHtml}
+              </div>
+            </td>
+          </tr>
+          <tr>
+            <td class="px-mobile" align="center" style="padding:24px 40px;background-color:${BRAND.bgNavy};border-top:1px solid ${BRAND.border};text-align:center;">
+              <p style="margin:0;font-size:13px;color:${BRAND.textMuted};text-align:center;">
+                Powered by <a href="${this.frontendUrl}" style="color:${BRAND.cyan};font-weight:600;">Hyrvanta</a>
+              </p>
+              <p style="margin:6px 0 0;font-size:11px;color:#64748B;text-align:center;">
+                AI-Powered Recruitment Platform
+              </p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
   }
 }

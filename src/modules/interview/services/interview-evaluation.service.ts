@@ -27,9 +27,15 @@ export class InterviewEvaluationService {
     private readonly fastApi: FastApiService,
   ) {}
 
-  // ─────────────────────────────────────────────────────────────────────────────
+  // ==========================================
+  // CONTROLLER METHODS
+  // ==========================================
+
+  // ==========================================
+  // CROSS-MODULE METHODS
+  // ==========================================
+
   // Evaluate a single answer
-  // ─────────────────────────────────────────────────────────────────────────────
 
   async evaluateAnswer(interviewId: string, questionId: string) {
     // Fetch everything needed to build the EvaluationRequest
@@ -253,9 +259,9 @@ export class InterviewEvaluationService {
     };
   }
 
-  // ─────────────────────────────────────────────────────────────────────────────
-  // Helpers
-  // ─────────────────────────────────────────────────────────────────────────────
+  // ==========================================
+  // PRIVATE HELPER METHODS
+  // ==========================================
 
   /**
    * Maps FastAPI AnswerEvaluationStatus to Prisma EvaluationStatus.

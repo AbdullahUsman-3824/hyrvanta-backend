@@ -42,7 +42,9 @@ export class ShortlistingService {
 
   constructor(private readonly db: DatabaseService) {}
 
-  // ─── Top N (manual or auto) ─────────────────────────────────────────
+  // ==========================================
+  // CONTROLLER METHODS
+  // ==========================================
 
   /**
    * Shortlist top N APPLIED applications for a job by rankPosition.
@@ -50,12 +52,12 @@ export class ShortlistingService {
    * auto=true → isAutoShortlisted = true.
    * Manual path requires companyId and verifies job ownership.
    */
+  // POST /application/jobs/:jobId/shortlist-top
   async shortlistTopN(
     jobId: string,
     count: number,
     opts: ShortlistOptions = {},
   ): Promise<ShortlistTopResult> {
-    this.assertUuid(jobId, 'jobId');
     if (!Number.isInteger(count) || count < 1) {
       throw new BadRequestException('count must be a positive integer');
     }
@@ -171,170 +173,17 @@ export class ShortlistingService {
   }
 
   /**
-   * Auto shortlist after deadline close using JobAiConfig.shortlistLimit.
-   * Internal / cron only — do not expose as a public HTTP route.
-   */
-  async runAutoShortlistForJob(jobId: string): Promise<ShortlistTopResult> {
-    this.assertUuid(jobId, 'jobId');
-
-    const job = await this.db.job.findUnique({
-      where: { id: jobId },
-      select: {
-        id: true,
-        aiConfig: {
-          select: {
-            enableAutoShortlisting: true,
-            shortlistLimit: true,
-            minimumMatchScore: true,
-          },
-        },
-      },
-    });
-
-    if (!job) {
-      throw new NotFoundException(`Job ${jobId} not found`);
-    }
-
-    if (!job.aiConfig?.enableAutoShortlisting) {
-      return {
-        jobId,
-        requested: 0,
-        shortlisted: 0,
-        applicationIds: [],
-        skippedReason: 'AUTO_SHORTLISTING_DISABLED',
-      };
-    }
-
-    const limit = job.aiConfig.shortlistLimit;
-    if (limit == null || limit < 1) {
-      return {
-        jobId,
-        requested: 0,
-        shortlisted: 0,
-        applicationIds: [],
-        skippedReason: 'SHORTLIST_LIMIT_NOT_SET',
-      };
-    }
-
-    return this.shortlistTopN(jobId, limit, {
-      auto: true,
-      minScore: job.aiConfig.minimumMatchScore,
-      companyId: null,
-    });
-  }
-
-  // ─── Single application ─────────────────────────────────────────────
-
-  /**
-   * Shortlist one APPLIED application. Idempotent if already SHORTLISTED.
-   */
-  async shortlistOne(applicationId: string, companyId: string) {
-    this.assertUuid(applicationId, 'applicationId');
-    this.assertUuid(companyId, 'companyId');
-
-    const app = await this.findOwnedApplication(applicationId, companyId);
-
-    if (app.status === ApplicationStatus.SHORTLISTED) {
-      return {
-        success: true,
-        message: 'Candidate is already shortlisted.',
-      };
-    }
-
-    if (app.status !== ApplicationStatus.APPLIED) {
-      throw new BadRequestException({
-        success: false,
-        message: `Cannot shortlist application in status ${app.status}`,
-        error: 'INVALID_STATUS_TRANSITION',
-      });
-    }
-
-    const { count } = await this.db.application.updateMany({
-      where: {
-        id: applicationId,
-        status: ApplicationStatus.APPLIED,
-        companyId,
-      },
-      data: {
-        status: ApplicationStatus.SHORTLISTED,
-        isAutoShortlisted: false,
-      },
-    });
-
-    if (count === 0) {
-      const current = await this.findOwnedApplication(applicationId, companyId);
-      if (current.status === ApplicationStatus.SHORTLISTED) {
-        return {
-          success: true,
-          message: 'Candidate is already shortlisted.',
-        };
-      }
-      throw new BadRequestException({
-        success: false,
-        message: `Cannot shortlist application in status ${current.status}`,
-        error: 'INVALID_STATUS_TRANSITION',
-      });
-    }
-
-    return {
-      success: true,
-      message: 'Candidate shortlisted successfully.',
-    };
-  }
-
-  /**
-   * Unshortlist → APPLIED. isAutoShortlisted is preserved for audit.
-   */
-  async unshortlistOne(applicationId: string, companyId: string) {
-    this.assertUuid(applicationId, 'applicationId');
-    this.assertUuid(companyId, 'companyId');
-
-    const app = await this.findOwnedApplication(applicationId, companyId);
-
-    if (app.status !== ApplicationStatus.SHORTLISTED) {
-      throw new BadRequestException(
-        `Only SHORTLISTED applications can be unshortlisted (current: ${app.status})`,
-      );
-    }
-
-    const { count } = await this.db.application.updateMany({
-      where: {
-        id: applicationId,
-        status: ApplicationStatus.SHORTLISTED,
-        companyId,
-      },
-      data: {
-        status: ApplicationStatus.APPLIED,
-      },
-    });
-
-    if (count === 0) {
-      const current = await this.findOwnedApplication(applicationId, companyId);
-      throw new BadRequestException(
-        `Only SHORTLISTED applications can be unshortlisted (current: ${current.status})`,
-      );
-    }
-
-    return {
-      success: true,
-      message: 'Candidate unshortlisted successfully.',
-    };
-  }
-
-  // ─── Bulk ───────────────────────────────────────────────────────────
-
-  /**
    * Bulk shortlist selected APPLIED applications for a job.
    * Already SHORTLISTED are treated as success (idempotent).
    * Skips invalid / not-owned / wrong-job / wrong status.
    * Max 50 ids.
    */
+  // POST /application/jobs/:jobId/bulk-shortlist
   async bulkShortlist(
     jobId: string,
     applicationIds: string[],
     companyId: string,
   ): Promise<BulkShortlistResult> {
-    this.assertUuid(jobId, 'jobId');
     this.assertUuid(companyId, 'companyId');
 
     if (!Array.isArray(applicationIds) || applicationIds.length === 0) {
@@ -450,7 +299,158 @@ export class ShortlistingService {
     };
   }
 
-  // ─── Helpers ────────────────────────────────────────────────────────
+  /**
+   * Shortlist one APPLIED application. Idempotent if already SHORTLISTED.
+   */
+  // POST /application/:id/shortlist
+  async shortlistOne(applicationId: string, companyId: string) {
+    this.assertUuid(companyId, 'companyId');
+
+    const app = await this.findOwnedApplication(applicationId, companyId);
+
+    if (app.status === ApplicationStatus.SHORTLISTED) {
+      return {
+        success: true,
+        message: 'Candidate is already shortlisted.',
+      };
+    }
+
+    if (app.status !== ApplicationStatus.APPLIED) {
+      throw new BadRequestException({
+        success: false,
+        message: `Cannot shortlist application in status ${app.status}`,
+        error: 'INVALID_STATUS_TRANSITION',
+      });
+    }
+
+    const { count } = await this.db.application.updateMany({
+      where: {
+        id: applicationId,
+        status: ApplicationStatus.APPLIED,
+        companyId,
+      },
+      data: {
+        status: ApplicationStatus.SHORTLISTED,
+        isAutoShortlisted: false,
+      },
+    });
+
+    if (count === 0) {
+      const current = await this.findOwnedApplication(applicationId, companyId);
+      if (current.status === ApplicationStatus.SHORTLISTED) {
+        return {
+          success: true,
+          message: 'Candidate is already shortlisted.',
+        };
+      }
+      throw new BadRequestException({
+        success: false,
+        message: `Cannot shortlist application in status ${current.status}`,
+        error: 'INVALID_STATUS_TRANSITION',
+      });
+    }
+
+    return {
+      success: true,
+      message: 'Candidate shortlisted successfully.',
+    };
+  }
+
+  /**
+   * Unshortlist → APPLIED. isAutoShortlisted is preserved for audit.
+   */
+  // POST /application/:id/unshortlist
+  async unshortlistOne(applicationId: string, companyId: string) {
+    this.assertUuid(companyId, 'companyId');
+
+    const app = await this.findOwnedApplication(applicationId, companyId);
+
+    if (app.status !== ApplicationStatus.SHORTLISTED) {
+      throw new BadRequestException(
+        `Only SHORTLISTED applications can be unshortlisted (current: ${app.status})`,
+      );
+    }
+
+    const { count } = await this.db.application.updateMany({
+      where: {
+        id: applicationId,
+        status: ApplicationStatus.SHORTLISTED,
+        companyId,
+      },
+      data: {
+        status: ApplicationStatus.APPLIED,
+      },
+    });
+
+    if (count === 0) {
+      const current = await this.findOwnedApplication(applicationId, companyId);
+      throw new BadRequestException(
+        `Only SHORTLISTED applications can be unshortlisted (current: ${current.status})`,
+      );
+    }
+
+    return {
+      success: true,
+      message: 'Candidate unshortlisted successfully.',
+    };
+  }
+
+  // ==========================================
+  // CROSS-MODULE METHODS
+  // ==========================================
+
+  /**
+   * Auto shortlist after deadline close using JobAiConfig.shortlistLimit.
+   * Internal / cron only — do not expose as a public HTTP route.
+   */
+  async runAutoShortlistForJob(jobId: string): Promise<ShortlistTopResult> {
+    this.assertUuid(jobId, 'jobId');
+
+    const job = await this.db.job.findUnique({
+      where: { id: jobId },
+      select: {
+        id: true,
+        aiConfig: {
+          select: {
+            enableAutoShortlisting: true,
+            shortlistLimit: true,
+            minimumMatchScore: true,
+          },
+        },
+      },
+    });
+
+    if (!job) {
+      throw new NotFoundException(`Job ${jobId} not found`);
+    }
+
+    if (!job.aiConfig?.enableAutoShortlisting) {
+      return {
+        jobId,
+        requested: 0,
+        shortlisted: 0,
+        applicationIds: [],
+        skippedReason: 'AUTO_SHORTLISTING_DISABLED',
+      };
+    }
+
+    const limit = job.aiConfig.shortlistLimit;
+    if (limit == null || limit < 1) {
+      return {
+        jobId,
+        requested: 0,
+        shortlisted: 0,
+        applicationIds: [],
+        skippedReason: 'SHORTLIST_LIMIT_NOT_SET',
+      };
+    }
+
+    return this.shortlistTopN(jobId, limit, {
+      auto: true,
+      minScore: job.aiConfig.minimumMatchScore,
+      companyId: null,
+    });
+  }
 
   /**
    * Ranking is ready when processing is COMPLETED or at least one rank exists.
@@ -474,6 +474,10 @@ export class ShortlistingService {
     });
     return ranked > 0;
   }
+
+  // ==========================================
+  // PRIVATE HELPER METHODS
+  // ==========================================
 
   private async findOwnedApplication(applicationId: string, companyId: string) {
     const app = await this.db.application.findUnique({

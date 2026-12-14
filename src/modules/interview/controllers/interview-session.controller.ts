@@ -5,20 +5,15 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
-  Req,
   UseGuards,
 } from '@nestjs/common';
-import type { Request } from 'express';
+import { InterviewSession } from '../decorators/interview-session.decorator';
+import { SubmitInterviewAnswerDto } from '../dto/submit-interview-answer.dto';
 import {
   InterviewSessionGuard,
-  InterviewSessionPayload,
+  type InterviewSessionPayload,
 } from '../guards/interview-session.guard';
 import { PublicInterviewService } from '../services/public-interview.service';
-import { SubmitInterviewAnswerDto } from '../dto/submit-interview-answer.dto';
-
-type InterviewSessionRequest = Request & {
-  interviewSession: InterviewSessionPayload;
-};
 
 @Controller('interviews')
 @UseGuards(InterviewSessionGuard)
@@ -27,63 +22,62 @@ export class InterviewSessionController {
     private readonly publicInterviewService: PublicInterviewService,
   ) {}
 
+  // Start Interview
   @Post(':id/start')
   start(
     @Param('id', ParseUUIDPipe) interviewId: string,
-    @Req() request: InterviewSessionRequest,
+    @InterviewSession() session: InterviewSessionPayload,
   ) {
-    return this.publicInterviewService.startInterview(
-      interviewId,
-      request.interviewSession.sub,
-    );
+    return this.publicInterviewService.startInterview(interviewId, session.sub);
   }
 
+  // Get Interview Session Info
   @Get(':id/session')
   getSessionInfo(
     @Param('id', ParseUUIDPipe) interviewId: string,
-    @Req() request: InterviewSessionRequest,
+    @InterviewSession() session: InterviewSessionPayload,
   ) {
-    return this.publicInterviewService.getSessionInfo(
-      interviewId,
-      request.interviewSession.sub,
-    );
+    return this.publicInterviewService.getSessionInfo(interviewId, session.sub);
   }
 
+  // Get Next Interview Question
   @Get(':id/questions/next')
   nextQuestion(
     @Param('id', ParseUUIDPipe) interviewId: string,
-    @Req() request: InterviewSessionRequest,
+    @InterviewSession() session: InterviewSessionPayload,
   ) {
     return this.publicInterviewService.getNextQuestion(
       interviewId,
-      request.interviewSession.sub,
+      session.sub,
     );
   }
 
+  // Generate Recording Upload URL
   @Post(':id/questions/:questionId/recording/upload-url')
   generateRecordingUploadUrl(
     @Param('id', ParseUUIDPipe) interviewId: string,
     @Param('questionId', ParseUUIDPipe) questionId: string,
-    @Req() request: InterviewSessionRequest,
+    @InterviewSession() session: InterviewSessionPayload,
   ) {
     return this.publicInterviewService.generateRecordingUploadUrl(
       interviewId,
       questionId,
-      request.interviewSession.sub,
+      session.sub,
     );
   }
 
+  // Submit Interview Answer
   @Post(':id/questions/:questionId/answer')
   submitAnswer(
     @Param('id', ParseUUIDPipe) interviewId: string,
     @Param('questionId', ParseUUIDPipe) questionId: string,
     @Body() body: SubmitInterviewAnswerDto,
-    @Req() request: InterviewSessionRequest,
+    @InterviewSession() session: InterviewSessionPayload,
   ) {
     return this.publicInterviewService.submitAnswer(
       interviewId,
       questionId,
-      request.interviewSession.sub,
+      session.sub,
       body,
     );
   }

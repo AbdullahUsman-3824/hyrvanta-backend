@@ -13,18 +13,26 @@ export class PublicJobsService {
     private readonly applicationService: ApplicationService,
   ) {}
 
+  // ==========================================
+  // CONTROLLER METHODS
+  // ==========================================
+
+  // GET /public/jobs
   async findAll(query: PublicJobsQueryDto) {
     return this.jobsService.findPublicJobs(query);
   }
 
+  // GET /public/jobs/featured
   async findFeatured() {
     return this.jobsService.findFeaturedPublicJobs();
   }
 
+  // GET /public/jobs/:jobSlug
   async findOne(jobSlug: string) {
     return this.jobsService.findPublicJobBySlug(jobSlug);
   }
 
+  // GET /public/jobs/:jobSlug/similar
   async findSimilar(jobSlug: string) {
     return this.jobsService.findSimilarPublicJobs(jobSlug);
   }
@@ -35,6 +43,7 @@ export class PublicJobsService {
    * not declare jobId/companyId fields at all — see the DTO file — so
    * there's no ambiguity about which value wins.
    */
+  // POST /public/jobs/:jobSlug/apply
   async applyToJobWithParsedData(
     jobSlug: string,
     dto: PublicJobApplicationDto,
@@ -58,4 +67,12 @@ export class PublicJobsService {
 
     return this.applicationService.applyWithParsedData(applicationDto, file);
   }
+
+  // ==========================================
+  // CROSS-MODULE METHODS
+  // ==========================================
+
+  // ==========================================
+  // PRIVATE HELPER METHODS
+  // ==========================================
 }

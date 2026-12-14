@@ -7,8 +7,11 @@ import { QUEUE_NAMES } from '../../../modules/processing/queues/queue-names';
 @Injectable()
 export class QStashService {
   private readonly logger = new Logger(QStashService.name);
+
   private client: Client | null = null;
+
   private readonly isLocal: boolean;
+
   private readonly backendUrl: string;
 
   constructor(
@@ -58,39 +61,13 @@ export class QStashService {
     );
   }
 
-  // ==================== PRIVATE HELPERS ====================
+  // ==========================================
+  // CONTROLLER METHODS
+  // ==========================================
 
-  private async publishToQStash(
-    path: string,
-    body: any,
-    delayInSeconds?: number,
-  ) {
-    if (!this.client) {
-      throw new Error('QStash client not initialized');
-    }
-
-    if (!this.backendUrl) {
-      throw new Error('BACKEND_URL is not configured');
-    }
-
-    const options: any = {
-      url: `${this.backendUrl}${path}`,
-      body,
-      retries: 3,
-    };
-
-    if (delayInSeconds && delayInSeconds > 0) {
-      options.delay = delayInSeconds;
-    }
-
-    const result = await this.client.publishJSON(options);
-    this.logger.log(
-      `[QStash] Published → ${path} | messageId: ${
-        'messageId' in result ? result.messageId : 'N/A'
-      }`,
-    );
-    return result;
-  }
+  // ==========================================
+  // CROSS-MODULE METHODS
+  // ==========================================
 
   // ==================== APPLICATION JOBS ====================
 
@@ -260,5 +237,43 @@ export class QStashService {
     }
 
     return this.publishToQStash('/worker/evaluate-answer', data);
+  }
+
+  // ==========================================
+  // PRIVATE HELPER METHODS
+  // ==========================================
+
+  // ==================== PRIVATE HELPERS ====================
+
+  private async publishToQStash(
+    path: string,
+    body: any,
+    delayInSeconds?: number,
+  ) {
+    if (!this.client) {
+      throw new Error('QStash client not initialized');
+    }
+
+    if (!this.backendUrl) {
+      throw new Error('BACKEND_URL is not configured');
+    }
+
+    const options: any = {
+      url: `${this.backendUrl}${path}`,
+      body,
+      retries: 3,
+    };
+
+    if (delayInSeconds && delayInSeconds > 0) {
+      options.delay = delayInSeconds;
+    }
+
+    const result = await this.client.publishJSON(options);
+    this.logger.log(
+      `[QStash] Published → ${path} | messageId: ${
+        'messageId' in result ? result.messageId : 'N/A'
+      }`,
+    );
+    return result;
   }
 }

@@ -6,7 +6,12 @@ import { DatabaseService } from '../../../database/database.service';
 export class JobProcessingService {
   constructor(private readonly db: DatabaseService) {}
 
+  // ==========================================
+  // CONTROLLER METHODS
+  // ==========================================
+
   // Ensures a JobProcessing row exists for this job (one row per job).
+  // GET /processing/jobs/:jobId/status
   async getOrCreate(jobId: string) {
     return this.db.jobProcessing.upsert({
       where: { jobId },
@@ -14,6 +19,41 @@ export class JobProcessingService {
       update: {},
     });
   }
+
+  // GET /processing/jobs/:jobId/status
+  async getStatusByJobId(jobId: string) {
+    const jp = await this.db.jobProcessing.findUnique({
+      where: { jobId },
+    });
+
+    if (!jp) return null;
+
+    const total = jp.totalApplications;
+    const completed = jp.processedApplications;
+    const failed = jp.failedApplications;
+    const processing = Math.max(total - completed - failed, 0);
+
+    return {
+      jobId: jp.jobId,
+      jobProcessingId: jp.id,
+      status: jp.status,
+      currentTask: jp.currentTask,
+      progress: {
+        total,
+        completed,
+        processing,
+        failed,
+      },
+      startedAt: jp.startedAt,
+      completedAt: jp.completedAt,
+      retryCount: jp.retryCount,
+      lastError: jp.lastError,
+    };
+  }
+
+  // ==========================================
+  // CROSS-MODULE METHODS
+  // ==========================================
 
   /**
    * Atomic register of a new application against the job's processing row.
@@ -212,36 +252,6 @@ export class JobProcessingService {
     });
   }
 
-  async getStatusByJobId(jobId: string) {
-    const jp = await this.db.jobProcessing.findUnique({
-      where: { jobId },
-    });
-
-    if (!jp) return null;
-
-    const total = jp.totalApplications;
-    const completed = jp.processedApplications;
-    const failed = jp.failedApplications;
-    const processing = Math.max(total - completed - failed, 0);
-
-    return {
-      jobId: jp.jobId,
-      jobProcessingId: jp.id,
-      status: jp.status,
-      currentTask: jp.currentTask,
-      progress: {
-        total,
-        completed,
-        processing,
-        failed,
-      },
-      startedAt: jp.startedAt,
-      completedAt: jp.completedAt,
-      retryCount: jp.retryCount,
-      lastError: jp.lastError,
-    };
-  }
-
   /** Before re-queueing apps: reopen terminal job so pipeline can finish again. */
   async prepareJobForApplicationRetry(jobId: string) {
     return this.db.jobProcessing.updateMany({
@@ -289,4 +299,8 @@ export class JobProcessingService {
       },
     });
   }
+
+  // ==========================================
+  // PRIVATE HELPER METHODS
+  // ==========================================
 }

@@ -34,10 +34,32 @@ export class InterviewService {
     private readonly qstash: QStashService,
   ) {}
 
-  // ─────────────────────────────────────────────────────────────────────────────
-  // GET /interviews/applications
-  // ─────────────────────────────────────────────────────────────────────────────
+  private readonly extensionRequestSelect = {
+    id: true,
+    interviewId: true,
+    reason: true,
+    status: true,
+    requestedAt: true,
+    reviewedAt: true,
+    decisionNote: true,
+    reviewedBy: { select: { id: true, fullName: true, email: true } },
+    interview: {
+      select: {
+        application: {
+          select: {
+            candidate: { select: { fullName: true, email: true } },
+            job: { select: { title: true } },
+          },
+        },
+      },
+    },
+  } satisfies Prisma.InterviewExtensionRequestSelect;
 
+  // ==========================================
+  // CONTROLLER METHODS
+  // ==========================================
+
+  // GET /interviews/applications
   async getAllInterviewApplications(companyId: string) {
     if (!companyId) {
       throw new BadRequestException('Recruiter must belong to a company');
@@ -127,148 +149,7 @@ export class InterviewService {
     };
   }
 
-  // ─────────────────────────────────────────────────────────────────────────────
-  // GET /interviews/results
-  // ─────────────────────────────────────────────────────────────────────────────
-
-  async getInterviewResults(companyId: string) {
-    if (!companyId) {
-      throw new BadRequestException('Recruiter must belong to a company');
-    }
-
-    // ── TEMP MOCK: set to false to restore real data ──────────────
-    const USE_MOCK_RESULTS = false;
-    if (USE_MOCK_RESULTS) {
-      return this.getInterviewResultsMock();
-    }
-
-    const interviews = await this.db.interview.findMany({
-      where: {
-        application: { companyId },
-        status: {
-          in: [InterviewStatus.IN_PROGRESS, InterviewStatus.COMPLETED],
-        },
-      },
-      orderBy: [
-        { submittedAt: 'desc' },
-        { startedAt: 'desc' },
-        { updatedAt: 'desc' },
-      ],
-      select: {
-        id: true,
-        status: true,
-        startedAt: true,
-        submittedAt: true,
-        completedAt: true,
-        transcriptionStatus: true,
-        evaluationStatus: true,
-        overallScore: true,
-        overallMaxScore: true,
-        overallPercentage: true,
-        overallFeedback: true,
-        recommendation: true,
-        evaluatedAt: true,
-        application: {
-          select: {
-            id: true,
-            candidate: {
-              select: {
-                fullName: true,
-                email: true,
-              },
-            },
-            job: {
-              select: {
-                id: true,
-                title: true,
-              },
-            },
-          },
-        },
-      },
-    });
-
-    const data = interviews.map((interview) => {
-      const timeTakenSeconds =
-        interview.startedAt && interview.submittedAt
-          ? Math.max(
-              0,
-              Math.round(
-                (interview.submittedAt.getTime() -
-                  interview.startedAt.getTime()) /
-                  1000,
-              ),
-            )
-          : null;
-
-      const processing = this.deriveProcessingStatus(
-        interview.status,
-        interview.transcriptionStatus,
-        interview.evaluationStatus,
-      );
-
-      const base = {
-        interviewId: interview.id,
-        applicationId: interview.application.id,
-        jobId: interview.application.job.id,
-        candidateName: interview.application.candidate.fullName,
-        candidateEmail: interview.application.candidate.email,
-        jobTitle: interview.application.job.title,
-        status: interview.status, // IN_PROGRESS | COMPLETED
-        startedAt: interview.startedAt,
-        submittedAt: interview.submittedAt,
-        completedAt: interview.completedAt,
-        timeTakenSeconds,
-        processingStatus: processing.status,
-        processingLabel: processing.label,
-        transcriptionStatus: interview.transcriptionStatus,
-        evaluationStatus: interview.evaluationStatus,
-      };
-
-      // Scores only when evaluation has produced results
-      const evaluationReady =
-        interview.evaluationStatus === EvaluationStatus.COMPLETED ||
-        interview.evaluationStatus === EvaluationStatus.PARTIALLY_COMPLETED;
-
-      if (evaluationReady) {
-        return {
-          ...base,
-          scores: {
-            overallScore: interview.overallScore
-              ? Number(interview.overallScore)
-              : null,
-            overallMaxScore: interview.overallMaxScore
-              ? Number(interview.overallMaxScore)
-              : null,
-            overallPercentage: interview.overallPercentage
-              ? Number(interview.overallPercentage)
-              : null,
-          },
-          feedback: interview.overallFeedback,
-          recommendation: interview.recommendation,
-          evaluatedAt: interview.evaluatedAt,
-        };
-      }
-
-      return {
-        ...base,
-        scores: null,
-        feedback: null,
-        recommendation: null,
-        evaluatedAt: interview.evaluatedAt,
-      };
-    });
-
-    return {
-      success: true,
-      data,
-    };
-  }
-
-  // ─────────────────────────────────────────────────────────────────────────────
   // GET /interviews/applications/:applicationId/report
-  // ─────────────────────────────────────────────────────────────────────────────
-
   async getApplicationInterviewReport(
     companyId: string,
     applicationId: string,
@@ -433,28 +314,57 @@ export class InterviewService {
     };
   }
 
-  // POST /interviews/:id/processing/retry
-  async retryFailedAnswerProcessing(companyId: string, interviewId: string) {
-    const interview = await this.db.interview.findFirst({
+  // GET /interviews/results
+  async getInterviewResults(companyId: string) {
+    if (!companyId) {
+      throw new BadRequestException('Recruiter must belong to a company');
+    }
+
+    // ── TEMP MOCK: set to false to restore real data ──────────────
+    const USE_MOCK_RESULTS = false;
+    if (USE_MOCK_RESULTS) {
+      return this.getInterviewResultsMock();
+    }
+
+    const interviews = await this.db.interview.findMany({
       where: {
-        id: interviewId,
         application: { companyId },
+        status: {
+          in: [InterviewStatus.IN_PROGRESS, InterviewStatus.COMPLETED],
+        },
       },
+      orderBy: [
+        { submittedAt: 'desc' },
+        { startedAt: 'desc' },
+        { updatedAt: 'desc' },
+      ],
       select: {
         id: true,
-        questions: {
-          orderBy: { order: 'asc' },
+        status: true,
+        startedAt: true,
+        submittedAt: true,
+        completedAt: true,
+        transcriptionStatus: true,
+        evaluationStatus: true,
+        overallScore: true,
+        overallMaxScore: true,
+        overallPercentage: true,
+        overallFeedback: true,
+        recommendation: true,
+        evaluatedAt: true,
+        application: {
           select: {
             id: true,
-            answer: {
+            candidate: {
               select: {
-                transcriptionStatus: true,
-                recording: {
-                  select: { uploadStatus: true },
-                },
-                evaluation: {
-                  select: { status: true },
-                },
+                fullName: true,
+                email: true,
+              },
+            },
+            job: {
+              select: {
+                id: true,
+                title: true,
               },
             },
           },
@@ -462,152 +372,84 @@ export class InterviewService {
       },
     });
 
-    if (!interview) {
-      throw new NotFoundException('Interview not found');
-    }
+    const data = interviews.map((interview) => {
+      const timeTakenSeconds =
+        interview.startedAt && interview.submittedAt
+          ? Math.max(
+              0,
+              Math.round(
+                (interview.submittedAt.getTime() -
+                  interview.startedAt.getTime()) /
+                  1000,
+              ),
+            )
+          : null;
 
-    const transcriptionQueued: string[] = [];
-    const evaluationQueued: string[] = [];
-    const skipped: Array<{ questionId: string; reason: string }> = [];
+      const processing = this.deriveProcessingStatus(
+        interview.status,
+        interview.transcriptionStatus,
+        interview.evaluationStatus,
+      );
 
-    for (const question of interview.questions) {
-      if (!question.answer) {
-        skipped.push({ questionId: question.id, reason: 'no_answer' });
-        continue;
+      const base = {
+        interviewId: interview.id,
+        applicationId: interview.application.id,
+        jobId: interview.application.job.id,
+        candidateName: interview.application.candidate.fullName,
+        candidateEmail: interview.application.candidate.email,
+        jobTitle: interview.application.job.title,
+        status: interview.status, // IN_PROGRESS | COMPLETED
+        startedAt: interview.startedAt,
+        submittedAt: interview.submittedAt,
+        completedAt: interview.completedAt,
+        timeTakenSeconds,
+        processingStatus: processing.status,
+        processingLabel: processing.label,
+        transcriptionStatus: interview.transcriptionStatus,
+        evaluationStatus: interview.evaluationStatus,
+      };
+
+      // Scores only when evaluation has produced results
+      const evaluationReady =
+        interview.evaluationStatus === EvaluationStatus.COMPLETED ||
+        interview.evaluationStatus === EvaluationStatus.PARTIALLY_COMPLETED;
+
+      if (evaluationReady) {
+        return {
+          ...base,
+          scores: {
+            overallScore: interview.overallScore
+              ? Number(interview.overallScore)
+              : null,
+            overallMaxScore: interview.overallMaxScore
+              ? Number(interview.overallMaxScore)
+              : null,
+            overallPercentage: interview.overallPercentage
+              ? Number(interview.overallPercentage)
+              : null,
+          },
+          feedback: interview.overallFeedback,
+          recommendation: interview.recommendation,
+          evaluatedAt: interview.evaluatedAt,
+        };
       }
 
-      const { answer } = question;
-      if (answer.transcriptionStatus === AnswerTranscriptionStatus.FAILED) {
-        if (
-          !answer.recording ||
-          answer.recording.uploadStatus !== RecordingUploadStatus.UPLOADED
-        ) {
-          skipped.push({
-            questionId: question.id,
-            reason: 'recording_not_uploaded',
-          });
-          continue;
-        }
-
-        await this.qstash.addAnswerTranscription({
-          interviewId,
-          questionId: question.id,
-        });
-        transcriptionQueued.push(question.id);
-        continue;
-      }
-
-      if (answer.evaluation?.status !== EvaluationStatus.FAILED) {
-        continue;
-      }
-
-      if (answer.transcriptionStatus === AnswerTranscriptionStatus.COMPLETED) {
-        await this.qstash.addAnswerEvaluation({
-          interviewId,
-          questionId: question.id,
-        });
-        evaluationQueued.push(question.id);
-      } else {
-        skipped.push({
-          questionId: question.id,
-          reason: 'evaluation_failed_but_transcript_not_ready',
-        });
-      }
-    }
+      return {
+        ...base,
+        scores: null,
+        feedback: null,
+        recommendation: null,
+        evaluatedAt: interview.evaluatedAt,
+      };
+    });
 
     return {
       success: true,
-      data: {
-        interviewId: interview.id,
-        transcriptionQueued,
-        evaluationQueued,
-        skipped,
-        totals: {
-          transcription: transcriptionQueued.length,
-          evaluation: evaluationQueued.length,
-          skipped: skipped.length,
-        },
-      },
+      data,
     };
   }
 
-  /**
-   * Maps transcription + evaluation pipeline state into a single recruiter-facing status.
-   */
-  private deriveProcessingStatus(
-    interviewStatus: InterviewStatus,
-    transcriptionStatus: TranscriptionStatus,
-    evaluationStatus: EvaluationStatus,
-  ): { status: string; label: string } {
-    if (interviewStatus === InterviewStatus.IN_PROGRESS) {
-      return {
-        status: 'candidate_in_progress',
-        label: 'Candidate answering',
-      };
-    }
-
-    // InterviewStatus.COMPLETED — answers submitted; pipeline may still be running
-    if (
-      transcriptionStatus === TranscriptionStatus.PENDING ||
-      transcriptionStatus === TranscriptionStatus.PROCESSING
-    ) {
-      return {
-        status: 'transcribing',
-        label: 'Transcribing answers',
-      };
-    }
-
-    if (
-      evaluationStatus === EvaluationStatus.PENDING ||
-      evaluationStatus === EvaluationStatus.PROCESSING
-    ) {
-      return {
-        status: 'evaluating',
-        label: 'Evaluating answers',
-      };
-    }
-
-    if (evaluationStatus === EvaluationStatus.COMPLETED) {
-      return {
-        status: 'ready',
-        label: 'Results ready',
-      };
-    }
-
-    if (evaluationStatus === EvaluationStatus.PARTIALLY_COMPLETED) {
-      return {
-        status: 'partial',
-        label: 'Partial results',
-      };
-    }
-
-    if (
-      transcriptionStatus === TranscriptionStatus.FAILED ||
-      evaluationStatus === EvaluationStatus.FAILED
-    ) {
-      return {
-        status: 'failed',
-        label: 'Processing failed',
-      };
-    }
-
-    if (transcriptionStatus === TranscriptionStatus.PARTIALLY_COMPLETED) {
-      return {
-        status: 'transcribing_partial',
-        label: 'Partial transcription',
-      };
-    }
-
-    return {
-      status: 'unknown',
-      label: 'Unknown',
-    };
-  }
-
-  // ─────────────────────────────────────────────────────────────────────────────
   // POST /interviews/:id/invitations/send
-  // ─────────────────────────────────────────────────────────────────────────────
-
   async sendInvitation(
     companyId: string,
     interviewId: string,
@@ -799,29 +641,105 @@ export class InterviewService {
     };
   }
 
-  async updateInvitationStatusIfExpired(
-    invitation: {
-      id: string;
-      expiresAt: Date;
-      deliveryStatus: InvitationDeliveryStatus;
-    },
-    db: InterviewDatabaseClient = this.db,
-  ) {
-    if (
-      invitation.deliveryStatus === InvitationDeliveryStatus.EXPIRED ||
-      invitation.expiresAt.getTime() > Date.now()
-    ) {
-      return invitation.deliveryStatus;
-    }
-
-    await db.interviewInvitation.update({
-      where: { id: invitation.id },
-      data: { deliveryStatus: InvitationDeliveryStatus.EXPIRED },
+  // POST /interviews/:id/processing/retry
+  async retryFailedAnswerProcessing(companyId: string, interviewId: string) {
+    const interview = await this.db.interview.findFirst({
+      where: {
+        id: interviewId,
+        application: { companyId },
+      },
+      select: {
+        id: true,
+        questions: {
+          orderBy: { order: 'asc' },
+          select: {
+            id: true,
+            answer: {
+              select: {
+                transcriptionStatus: true,
+                recording: {
+                  select: { uploadStatus: true },
+                },
+                evaluation: {
+                  select: { status: true },
+                },
+              },
+            },
+          },
+        },
+      },
     });
 
-    return InvitationDeliveryStatus.EXPIRED;
+    if (!interview) {
+      throw new NotFoundException('Interview not found');
+    }
+
+    const transcriptionQueued: string[] = [];
+    const evaluationQueued: string[] = [];
+    const skipped: Array<{ questionId: string; reason: string }> = [];
+
+    for (const question of interview.questions) {
+      if (!question.answer) {
+        skipped.push({ questionId: question.id, reason: 'no_answer' });
+        continue;
+      }
+
+      const { answer } = question;
+      if (answer.transcriptionStatus === AnswerTranscriptionStatus.FAILED) {
+        if (
+          !answer.recording ||
+          answer.recording.uploadStatus !== RecordingUploadStatus.UPLOADED
+        ) {
+          skipped.push({
+            questionId: question.id,
+            reason: 'recording_not_uploaded',
+          });
+          continue;
+        }
+
+        await this.qstash.addAnswerTranscription({
+          interviewId,
+          questionId: question.id,
+        });
+        transcriptionQueued.push(question.id);
+        continue;
+      }
+
+      if (answer.evaluation?.status !== EvaluationStatus.FAILED) {
+        continue;
+      }
+
+      if (answer.transcriptionStatus === AnswerTranscriptionStatus.COMPLETED) {
+        await this.qstash.addAnswerEvaluation({
+          interviewId,
+          questionId: question.id,
+        });
+        evaluationQueued.push(question.id);
+      } else {
+        skipped.push({
+          questionId: question.id,
+          reason: 'evaluation_failed_but_transcript_not_ready',
+        });
+      }
+    }
+
+    return {
+      success: true,
+      data: {
+        interviewId: interview.id,
+        transcriptionQueued,
+        evaluationQueued,
+        skipped,
+        totals: {
+          transcription: transcriptionQueued.length,
+          evaluation: evaluationQueued.length,
+          skipped: skipped.length,
+        },
+      },
+    };
   }
 
+  // GET /interviews/invitation-extension-requests
   async getInvitationExtensionRequests(
     companyId: string,
     query: InterviewExtensionRequestQueryDto,
@@ -856,6 +774,7 @@ export class InterviewService {
     };
   }
 
+  // POST /interviews/:interviewId/invitation-extension-requests/:requestId/approve
   async approveInvitationExtensionRequest(
     companyId: string,
     reviewerId: string,
@@ -912,6 +831,7 @@ export class InterviewService {
     });
   }
 
+  // POST /interviews/:interviewId/invitation-extension-requests/:requestId/reject
   async rejectInvitationExtensionRequest(
     companyId: string,
     reviewerId: string,
@@ -958,26 +878,109 @@ export class InterviewService {
     });
   }
 
-  private readonly extensionRequestSelect = {
-    id: true,
-    interviewId: true,
-    reason: true,
-    status: true,
-    requestedAt: true,
-    reviewedAt: true,
-    decisionNote: true,
-    reviewedBy: { select: { id: true, fullName: true, email: true } },
-    interview: {
-      select: {
-        application: {
-          select: {
-            candidate: { select: { fullName: true, email: true } },
-            job: { select: { title: true } },
-          },
-        },
-      },
+  // ==========================================
+  // CROSS-MODULE METHODS
+  // ==========================================
+
+  async updateInvitationStatusIfExpired(
+    invitation: {
+      id: string;
+      expiresAt: Date;
+      deliveryStatus: InvitationDeliveryStatus;
     },
-  } satisfies Prisma.InterviewExtensionRequestSelect;
+    db: InterviewDatabaseClient = this.db,
+  ) {
+    if (
+      invitation.deliveryStatus === InvitationDeliveryStatus.EXPIRED ||
+      invitation.expiresAt.getTime() > Date.now()
+    ) {
+      return invitation.deliveryStatus;
+    }
+
+    await db.interviewInvitation.update({
+      where: { id: invitation.id },
+      data: { deliveryStatus: InvitationDeliveryStatus.EXPIRED },
+    });
+
+    return InvitationDeliveryStatus.EXPIRED;
+  }
+
+  // ==========================================
+  // PRIVATE HELPER METHODS
+  // ==========================================
+
+  /**
+   * Maps transcription + evaluation pipeline state into a single recruiter-facing status.
+   */
+  private deriveProcessingStatus(
+    interviewStatus: InterviewStatus,
+    transcriptionStatus: TranscriptionStatus,
+    evaluationStatus: EvaluationStatus,
+  ): { status: string; label: string } {
+    if (interviewStatus === InterviewStatus.IN_PROGRESS) {
+      return {
+        status: 'candidate_in_progress',
+        label: 'Candidate answering',
+      };
+    }
+
+    // InterviewStatus.COMPLETED — answers submitted; pipeline may still be running
+    if (
+      transcriptionStatus === TranscriptionStatus.PENDING ||
+      transcriptionStatus === TranscriptionStatus.PROCESSING
+    ) {
+      return {
+        status: 'transcribing',
+        label: 'Transcribing answers',
+      };
+    }
+
+    if (
+      evaluationStatus === EvaluationStatus.PENDING ||
+      evaluationStatus === EvaluationStatus.PROCESSING
+    ) {
+      return {
+        status: 'evaluating',
+        label: 'Evaluating answers',
+      };
+    }
+
+    if (evaluationStatus === EvaluationStatus.COMPLETED) {
+      return {
+        status: 'ready',
+        label: 'Results ready',
+      };
+    }
+
+    if (evaluationStatus === EvaluationStatus.PARTIALLY_COMPLETED) {
+      return {
+        status: 'partial',
+        label: 'Partial results',
+      };
+    }
+
+    if (
+      transcriptionStatus === TranscriptionStatus.FAILED ||
+      evaluationStatus === EvaluationStatus.FAILED
+    ) {
+      return {
+        status: 'failed',
+        label: 'Processing failed',
+      };
+    }
+
+    if (transcriptionStatus === TranscriptionStatus.PARTIALLY_COMPLETED) {
+      return {
+        status: 'transcribing_partial',
+        label: 'Partial transcription',
+      };
+    }
+
+    return {
+      status: 'unknown',
+      label: 'Unknown',
+    };
+  }
 
   private serializeExtensionRequest(request: {
     id: string;

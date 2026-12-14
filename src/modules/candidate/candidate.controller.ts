@@ -3,6 +3,7 @@ import {
   Controller,
   Get,
   Param,
+  ParseUUIDPipe,
   Patch,
   Post,
   Query,
@@ -15,38 +16,46 @@ import { CreateCandidateDto } from './dto/create-candidate.dto';
 import { UpdateCandidateDto } from './dto/update-candidate.dto';
 
 @Controller('candidate')
+@UseGuards(JwtAuthGuard, RecruiterRoleGuard)
 export class CandidateController {
   constructor(private readonly candidateService: CandidateService) {}
 
+  // Create Candidate
   @Post()
   createCandidate(@Body() dto: CreateCandidateDto) {
     return this.candidateService.createCandidate(dto);
   }
 
-  @Get('search')
-  findByEmail(@Query('email') email?: string) {
-    return this.candidateService.findByEmail(email);
-  }
-
-  @Get(':id/profile')
-  getCandidateProfile(@Param('id') id: string) {
-    return this.candidateService.getCandidateProfile(id);
-  }
-
-  @UseGuards(JwtAuthGuard, RecruiterRoleGuard)
+  // Get All Candidates For Recruiter
   @Get()
   findAllRecruiterView() {
     return this.candidateService.findAllRecruiterView();
   }
 
-  @UseGuards(JwtAuthGuard, RecruiterRoleGuard)
+  // Search Candidate By Email
+  @Get('search')
+  findByEmail(@Query('email') email?: string) {
+    return this.candidateService.findByEmail(email);
+  }
+
+  // Get Candidate By ID For Recruiter
   @Get(':id')
-  getCandidateRecruiterView(@Param('id') id: string) {
+  getCandidateRecruiterView(@Param('id', ParseUUIDPipe) id: string) {
     return this.candidateService.getCandidateRecruiterView(id);
   }
 
+  // Update Candidate
   @Patch(':id')
-  updateCandidate(@Param('id') id: string, @Body() dto: UpdateCandidateDto) {
+  updateCandidate(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateCandidateDto,
+  ) {
     return this.candidateService.updateCandidate(id, dto);
+  }
+
+  // Get Candidate Profile
+  @Get(':id/profile')
+  getCandidateProfile(@Param('id', ParseUUIDPipe) id: string) {
+    return this.candidateService.getCandidateProfile(id);
   }
 }

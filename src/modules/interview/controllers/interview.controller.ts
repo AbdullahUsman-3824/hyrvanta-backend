@@ -1,111 +1,92 @@
 import {
-  BadRequestException,
+  Body,
   Controller,
   Get,
   Param,
   ParseUUIDPipe,
   Post,
-  Body,
   Query,
   UseGuards,
 } from '@nestjs/common';
+import { requireCompanyId } from '../../../common/helpers/require-company-id';
 import { User } from '../../auth/decorators/user.decorator';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import type { JwtPayload } from '../../auth/interfaces/jwt-payload.interface';
 import { RecruiterRoleGuard } from '../../company/guards/recruiter-role.guard';
-import { InterviewService } from '../services/interview.service';
 import {
   InterviewExtensionRequestQueryDto,
   ReviewInterviewExtensionRequestDto,
 } from '../dto/interview-extension-request.dto';
+import { InterviewService } from '../services/interview.service';
 
 @Controller('interviews')
 @UseGuards(JwtAuthGuard, RecruiterRoleGuard)
 export class InterviewController {
   constructor(private readonly interviewService: InterviewService) {}
 
-  // GET /interviews/applications
+  // Get All Interview Applications
   @Get('applications')
   getAllInterviewApplications(@User() user: JwtPayload) {
-    if (!user.companyId) {
-      throw new BadRequestException('Recruiter must belong to a company');
-    }
-
-    return this.interviewService.getAllInterviewApplications(user.companyId);
+    return this.interviewService.getAllInterviewApplications(
+      requireCompanyId(user),
+    );
   }
 
-  // GET /interviews/results
-  @Get('results')
-  getInterviewResults(@User() user: JwtPayload) {
-    if (!user.companyId) {
-      throw new BadRequestException('Recruiter must belong to a company');
-    }
-
-    return this.interviewService.getInterviewResults(user.companyId);
-  }
-
-  // GET /interviews/applications/:applicationId/report
+  // Get Application Interview Report
   @Get('applications/:applicationId/report')
   getApplicationInterviewReport(
     @User() user: JwtPayload,
     @Param('applicationId', ParseUUIDPipe) applicationId: string,
   ) {
-    if (!user.companyId) {
-      throw new BadRequestException('Recruiter must belong to a company');
-    }
-
     return this.interviewService.getApplicationInterviewReport(
-      user.companyId,
+      requireCompanyId(user),
       applicationId,
     );
   }
 
-  // POST /interviews/:id/invitations/send
+  // Get Interview Results
+  @Get('results')
+  getInterviewResults(@User() user: JwtPayload) {
+    return this.interviewService.getInterviewResults(requireCompanyId(user));
+  }
+
+  // Send Interview Invitation
   @Post(':id/invitations/send')
   sendInvitation(
     @User() user: JwtPayload,
     @Param('id', ParseUUIDPipe) interviewId: string,
   ) {
-    if (!user.companyId) {
-      throw new BadRequestException('Recruiter must belong to a company');
-    }
-
-    return this.interviewService.sendInvitation(user.companyId, interviewId);
+    return this.interviewService.sendInvitation(
+      requireCompanyId(user),
+      interviewId,
+    );
   }
 
-  // POST /interviews/:id/processing/retry
+  // Retry Failed Answer Processing
   @Post(':id/processing/retry')
   retryFailedAnswerProcessing(
     @User() user: JwtPayload,
     @Param('id', ParseUUIDPipe) interviewId: string,
   ) {
-    if (!user.companyId) {
-      throw new BadRequestException('Recruiter must belong to a company');
-    }
-
     return this.interviewService.retryFailedAnswerProcessing(
-      user.companyId,
+      requireCompanyId(user),
       interviewId,
     );
   }
 
-  // GET /interviews/invitation-extension-requests
+  // Get Invitation Extension Requests
   @Get('invitation-extension-requests')
   getInvitationExtensionRequests(
     @User() user: JwtPayload,
     @Query() query: InterviewExtensionRequestQueryDto,
   ) {
-    if (!user.companyId) {
-      throw new BadRequestException('Recruiter must belong to a company');
-    }
-
     return this.interviewService.getInvitationExtensionRequests(
-      user.companyId,
+      requireCompanyId(user),
       query,
     );
   }
 
-  // POST /interviews/:interviewId/invitation-extension-requests/:requestId/approve
+  // Approve Invitation Extension Request
   @Post(':interviewId/invitation-extension-requests/:requestId/approve')
   approveInvitationExtensionRequest(
     @User() user: JwtPayload,
@@ -113,12 +94,8 @@ export class InterviewController {
     @Param('requestId', ParseUUIDPipe) requestId: string,
     @Body() body: ReviewInterviewExtensionRequestDto,
   ) {
-    if (!user.companyId) {
-      throw new BadRequestException('Recruiter must belong to a company');
-    }
-
     return this.interviewService.approveInvitationExtensionRequest(
-      user.companyId,
+      requireCompanyId(user),
       user.sub,
       interviewId,
       requestId,
@@ -126,7 +103,7 @@ export class InterviewController {
     );
   }
 
-  // POST /interviews/:interviewId/invitation-extension-requests/:requestId/reject
+  // Reject Invitation Extension Request
   @Post(':interviewId/invitation-extension-requests/:requestId/reject')
   rejectInvitationExtensionRequest(
     @User() user: JwtPayload,
@@ -134,12 +111,8 @@ export class InterviewController {
     @Param('requestId', ParseUUIDPipe) requestId: string,
     @Body() body: ReviewInterviewExtensionRequestDto,
   ) {
-    if (!user.companyId) {
-      throw new BadRequestException('Recruiter must belong to a company');
-    }
-
     return this.interviewService.rejectInvitationExtensionRequest(
-      user.companyId,
+      requireCompanyId(user),
       user.sub,
       interviewId,
       requestId,

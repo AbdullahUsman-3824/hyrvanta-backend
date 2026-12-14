@@ -32,55 +32,13 @@ export class RankingService {
     private readonly fastApi: FastApiService,
   ) {}
 
-  private buildJobPayload(job: JobForRanking): JobRequirements {
-    const requiredSkills = job.jobSkills
-      .filter((js) => js.importance === SkillImportance.REQUIRED)
-      .map((js) => js.skill.name);
+  // ==========================================
+  // CONTROLLER METHODS
+  // ==========================================
 
-    return {
-      title: job.title,
-      requiredSkills,
-      qualifications: [
-        EDUCATION_QUALIFICATION_TEXT[job.educationLevel],
-        EXPERIENCE_QUALIFICATION_TEXT[job.experienceLevel],
-      ],
-      description: job.description,
-    };
-  }
-
-  private toRankResumePayload(parsedData: unknown): ResumeData {
-    if (!this.isParsedResumeData(parsedData)) {
-      throw new Error('Resume parsedData is not in ParsedResumeData shape');
-    }
-    return parsedData;
-  }
-
-  private isParsedResumeData(value: unknown): value is ResumeData {
-    if (typeof value !== 'object' || value === null) return false;
-    const candidate = value as Partial<ResumeData>;
-    return (
-      typeof candidate.basics === 'object' &&
-      candidate.basics !== null &&
-      Array.isArray(candidate.skills) &&
-      Array.isArray(candidate.education) &&
-      Array.isArray(candidate.experience)
-    );
-  }
-
-  private computeOverallScore(fieldScores: FieldScores): number {
-    return (
-      RANKING_WEIGHTS.skills * (fieldScores.skillsScore ?? 0) +
-      RANKING_WEIGHTS.experience * (fieldScores.experienceScore ?? 0) +
-      RANKING_WEIGHTS.education * (fieldScores.educationScore ?? 0)
-    );
-  }
-
-  private mapToRecommendation(overallScore0to1: number): MatchRecommendation {
-    const match = RECOMMENDATION_THRESHOLDS.find(
-      (t) => overallScore0to1 >= t.min,
-    );
-    return match?.label ?? MatchRecommendation.WEAK_MATCH;
-  }
+  // ==========================================
+  // CROSS-MODULE METHODS
+  // ==========================================
 
   async scoreApplication(
     applicationId: string,
@@ -206,5 +164,59 @@ export class RankingService {
         }`,
       );
     }
+  }
+
+  // ==========================================
+  // PRIVATE HELPER METHODS
+  // ==========================================
+
+  private buildJobPayload(job: JobForRanking): JobRequirements {
+    const requiredSkills = job.jobSkills
+      .filter((js) => js.importance === SkillImportance.REQUIRED)
+      .map((js) => js.skill.name);
+
+    return {
+      title: job.title,
+      requiredSkills,
+      qualifications: [
+        EDUCATION_QUALIFICATION_TEXT[job.educationLevel],
+        EXPERIENCE_QUALIFICATION_TEXT[job.experienceLevel],
+      ],
+      description: job.description,
+    };
+  }
+
+  private toRankResumePayload(parsedData: unknown): ResumeData {
+    if (!this.isParsedResumeData(parsedData)) {
+      throw new Error('Resume parsedData is not in ParsedResumeData shape');
+    }
+    return parsedData;
+  }
+
+  private isParsedResumeData(value: unknown): value is ResumeData {
+    if (typeof value !== 'object' || value === null) return false;
+    const candidate = value as Partial<ResumeData>;
+    return (
+      typeof candidate.basics === 'object' &&
+      candidate.basics !== null &&
+      Array.isArray(candidate.skills) &&
+      Array.isArray(candidate.education) &&
+      Array.isArray(candidate.experience)
+    );
+  }
+
+  private computeOverallScore(fieldScores: FieldScores): number {
+    return (
+      RANKING_WEIGHTS.skills * (fieldScores.skillsScore ?? 0) +
+      RANKING_WEIGHTS.experience * (fieldScores.experienceScore ?? 0) +
+      RANKING_WEIGHTS.education * (fieldScores.educationScore ?? 0)
+    );
+  }
+
+  private mapToRecommendation(overallScore0to1: number): MatchRecommendation {
+    const match = RECOMMENDATION_THRESHOLDS.find(
+      (t) => overallScore0to1 >= t.min,
+    );
+    return match?.label ?? MatchRecommendation.WEAK_MATCH;
   }
 }

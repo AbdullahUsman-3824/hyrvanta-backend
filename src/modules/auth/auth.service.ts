@@ -39,33 +39,11 @@ export class AuthService {
     private readonly mailService: MailService,
   ) {}
 
-  private generateOtp(): string {
-    return randomInt(0, 1000000).toString().padStart(6, '0');
-  }
+  // ==========================================
+  // CONTROLLER METHODS
+  // ==========================================
 
-  private async storeUserOtp(
-    pendingUserRegistrationId: string,
-    otp: string,
-  ): Promise<Date> {
-    const expiresAt = new Date(Date.now() + this.otpTtlMs);
-    const otpHash = await hash(otp, 10);
-
-    await this.db.emailVerificationOtp.upsert({
-      where: { pendingUserRegistrationId },
-      create: {
-        pendingUserRegistrationId,
-        otpHash,
-        expiresAt,
-      },
-      update: {
-        otpHash,
-        expiresAt,
-      },
-    });
-
-    return expiresAt;
-  }
-
+  // POST /auth/register
   async initiateRegister(registerDto: RegisterDto) {
     const email = registerDto.email.trim().toLowerCase();
     const existingUser = await this.db.user.findUnique({ where: { email } });
@@ -100,10 +78,7 @@ export class AuthService {
     };
   }
 
-  async register(registerDto: RegisterDto) {
-    return this.initiateRegister(registerDto);
-  }
-
+  // POST /auth/verify-email
   async verifyEmail(email: string, otp: string) {
     const normalizedEmail = email.trim().toLowerCase();
     const pendingRegistration =
@@ -187,6 +162,7 @@ export class AuthService {
     };
   }
 
+  // POST /auth/resend-otp
   async resendOtp(email: string) {
     const normalizedEmail = email.trim().toLowerCase();
     const pendingRegistration =
@@ -211,6 +187,59 @@ export class AuthService {
     return { message: 'OTP resent successfully' };
   }
 
+  // POST /auth/login
+  async validateUser(
+    email: string,
+    password: string,
+  ): Promise<AuthenticatedUser> {
+    const normalizedEmail = email.trim().toLowerCase();
+    const user = await this.db.user.findUnique({
+      where: { email: normalizedEmail },
+    });
+
+    if (!user) {
+      throw new UnauthorizedException('Invalid credentials');
+    }
+
+    if (!user.isVerified) {
+      throw new UnauthorizedException('Email is not verified');
+    }
+
+    const { password: hashedPassword, ...sanitizedUser } = user;
+
+    const isPasswordValid = await compare(password, hashedPassword);
+
+    if (!isPasswordValid) {
+      throw new UnauthorizedException('Invalid credentials');
+    }
+
+    return sanitizedUser;
+  }
+
+  // POST /auth/login
+  async login(user: AuthenticatedUser): Promise<LoginResponse> {
+    const payload: JwtPayload = {
+      sub: user.id,
+      email: user.email,
+      companyId: user.companyId,
+    };
+
+    return {
+      access_token: await this.jwtService.signAsync(payload),
+      user: {
+        id: user.id,
+        fullName: user.fullName,
+        email: user.email,
+        phone: user.phone,
+        role: user.role,
+        companyId: user.companyId,
+        isVerified: user.isVerified,
+        isActive: user.isActive,
+      },
+    };
+  }
+
+  // POST /auth/forgot-password
   async forgotPassword(email: string) {
     const normalizedEmail = email.trim().toLowerCase();
     const user = await this.db.user.findUnique({
@@ -252,6 +281,7 @@ export class AuthService {
     return { message: 'OTP sent to your email' };
   }
 
+  // POST /auth/reset-password
   async resetPassword(email: string, otp: string, newPassword: string) {
     const normalizedEmail = email.trim().toLowerCase();
     const user = await this.db.user.findUnique({
@@ -307,53 +337,42 @@ export class AuthService {
     return { message: 'Password reset successfully' };
   }
 
-  async validateUser(
-    email: string,
-    password: string,
-  ): Promise<AuthenticatedUser> {
-    const normalizedEmail = email.trim().toLowerCase();
-    const user = await this.db.user.findUnique({
-      where: { email: normalizedEmail },
-    });
+  // ==========================================
+  // CROSS-MODULE METHODS
+  // ==========================================
 
-    if (!user) {
-      throw new UnauthorizedException('Invalid credentials');
-    }
-
-    if (!user.isVerified) {
-      throw new UnauthorizedException('Email is not verified');
-    }
-
-    const { password: hashedPassword, ...sanitizedUser } = user;
-
-    const isPasswordValid = await compare(password, hashedPassword);
-
-    if (!isPasswordValid) {
-      throw new UnauthorizedException('Invalid credentials');
-    }
-
-    return sanitizedUser;
+  async register(registerDto: RegisterDto) {
+    return this.initiateRegister(registerDto);
   }
 
-  async login(user: AuthenticatedUser): Promise<LoginResponse> {
-    const payload: JwtPayload = {
-      sub: user.id,
-      email: user.email,
-      companyId: user.companyId,
-    };
+  // ==========================================
+  // PRIVATE HELPER METHODS
+  // ==========================================
 
-    return {
-      access_token: await this.jwtService.signAsync(payload),
-      user: {
-        id: user.id,
-        fullName: user.fullName,
-        email: user.email,
-        phone: user.phone,
-        role: user.role,
-        companyId: user.companyId,
-        isVerified: user.isVerified,
-        isActive: user.isActive,
+  private generateOtp(): string {
+    return randomInt(0, 1000000).toString().padStart(6, '0');
+  }
+
+  private async storeUserOtp(
+    pendingUserRegistrationId: string,
+    otp: string,
+  ): Promise<Date> {
+    const expiresAt = new Date(Date.now() + this.otpTtlMs);
+    const otpHash = await hash(otp, 10);
+
+    await this.db.emailVerificationOtp.upsert({
+      where: { pendingUserRegistrationId },
+      create: {
+        pendingUserRegistrationId,
+        otpHash,
+        expiresAt,
       },
-    };
+      update: {
+        otpHash,
+        expiresAt,
+      },
+    });
+
+    return expiresAt;
   }
 }

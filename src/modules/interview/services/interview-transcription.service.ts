@@ -29,6 +29,14 @@ export class InterviewTranscriptionService {
     private readonly supabase: SupabaseService,
   ) {}
 
+  // ==========================================
+  // CONTROLLER METHODS
+  // ==========================================
+
+  // ==========================================
+  // CROSS-MODULE METHODS
+  // ==========================================
+
   async transcribeAnswer(interviewId: string, questionId: string) {
     const answer = await this.db.interviewAnswer.findFirst({
       where: {
@@ -176,6 +184,10 @@ export class InterviewTranscriptionService {
       },
     };
   }
+
+  // ==========================================
+  // PRIVATE HELPER METHODS
+  // ==========================================
 
   private toPrismaAnswerStatus(
     status: AnswerStatus,

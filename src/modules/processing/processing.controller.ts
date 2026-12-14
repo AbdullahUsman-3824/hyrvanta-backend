@@ -2,6 +2,7 @@ import {
   Controller,
   Get,
   Param,
+  ParseUUIDPipe,
   Post,
   UseGuards,
 } from '@nestjs/common';
@@ -18,31 +19,31 @@ export class ProcessingController {
     private readonly jobProcessingService: JobProcessingService,
   ) {}
 
-  /** Retry one application (parse or analysis — auto). */
+  // Retry Application Processing
   @Post('applications/:id/retry')
-  retryApplication(@Param('id') applicationId: string) {
+  retryApplication(@Param('id', ParseUUIDPipe) applicationId: string) {
     return this.applicationProcessingProducer.retryApplication(applicationId);
   }
 
-  /** Retry all failed/stuck applications on a job. */
+  // Retry Failed Applications For Job
   @Post('jobs/:jobId/retry-failed')
-  retryFailedForJob(@Param('jobId') jobId: string) {
+  retryFailedForJob(@Param('jobId', ParseUUIDPipe) jobId: string) {
     return this.applicationProcessingProducer.retryFailedApplicationsForJob(
       jobId,
     );
   }
 
-  /** Full reprocess all applications on a job (e.g. after config change). */
+  // Reprocess All Applications For Job
   @Post('jobs/:jobId/reprocess')
-  reprocessJob(@Param('jobId') jobId: string) {
+  reprocessJob(@Param('jobId', ParseUUIDPipe) jobId: string) {
     return this.applicationProcessingProducer.reprocessAllApplicationsForJob(
       jobId,
     );
   }
 
-  /** Pipeline status + recent tasks. */
+  // Get Job Processing Status
   @Get('jobs/:jobId/status')
-  async jobStatus(@Param('jobId') jobId: string) {
+  async jobStatus(@Param('jobId', ParseUUIDPipe) jobId: string) {
     const status = await this.jobProcessingService.getStatusByJobId(jobId);
 
     if (status) {

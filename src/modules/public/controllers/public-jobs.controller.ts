@@ -12,74 +12,45 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { plainToInstance } from 'class-transformer';
-import { validate } from 'class-validator';
 import type { Express } from 'express';
+import { parseMultipartJson } from '../../../common/helpers/parse-multipart-json';
+import { RESUME_UPLOAD_OPTIONS } from '../../../common/helpers/resume-upload';
 import { PublicJobApplicationDto } from '../dto/public-job-application.dto';
 import { PublicJobsQueryDto } from '../dto/public-jobs-query.dto';
 import { PublicJobsService } from '../services/public-jobs.service';
-
-const ALLOWED_RESUME_MIME_TYPES = [
-  'application/pdf',
-  'application/msword',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-];
 
 @Controller('public/jobs')
 export class PublicJobsController {
   constructor(private readonly publicJobsService: PublicJobsService) {}
 
+  // Get All Public Jobs
   @Get()
   findAll(@Query() query: PublicJobsQueryDto) {
     return this.publicJobsService.findAll(query);
   }
 
+  // Get Featured Jobs
   @Get('featured')
   findFeatured() {
     return this.publicJobsService.findFeatured();
   }
 
-  @Get(':jobSlug/similar')
-  findSimilar(@Param('jobSlug') jobSlug: string) {
-    return this.publicJobsService.findSimilar(jobSlug);
-  }
-
+  // Get Public Job By Slug
   @Get(':jobSlug')
   findOne(@Param('jobSlug') jobSlug: string) {
     return this.publicJobsService.findOne(jobSlug);
   }
 
-  /**
-   * POST /public/jobs/:jobSlug/apply
-   *
-   * Multipart request:
-   *   - field "file": the resume (PDF/DOC/DOCX), required
-   *   - field "data": JSON string matching PublicJobApplicationDto
-   *
-   * jobId/companyId are intentionally NOT part of PublicJobApplicationDto
-   * and are never read from the client — PublicJobsService resolves them
-   * itself from jobSlug via a trusted DB lookup. This is the only public
-   * apply endpoint; it does not accept a client-asserted job/company.
-   */
+  // Get Similar Jobs
+  @Get(':jobSlug/similar')
+  findSimilar(@Param('jobSlug') jobSlug: string) {
+    return this.publicJobsService.findSimilar(jobSlug);
+  }
+
+  // Apply To Job
   @Post(':jobSlug/apply')
   @HttpCode(HttpStatus.CREATED)
-  @UseInterceptors(
-    FileInterceptor('file', {
-      limits: { fileSize: 10 * 1024 * 1024 }, // 10 MB
-      fileFilter: (_req, file, cb) => {
-        if (ALLOWED_RESUME_MIME_TYPES.includes(file.mimetype)) {
-          cb(null, true);
-        } else {
-          cb(
-            new BadRequestException(
-              'Only PDF, DOC, and DOCX files are allowed',
-            ),
-            false,
-          );
-        }
-      },
-    }),
-  )
+  @UseInterceptors(FileInterceptor('file', RESUME_UPLOAD_OPTIONS))
   async applyWithParsedData(
     @Param('jobSlug') jobSlug: string,
     @UploadedFile() file: Express.Multer.File,
@@ -89,25 +60,10 @@ export class PublicJobsController {
       throw new BadRequestException('Resume file is required');
     }
 
-    if (!rawData) {
-      throw new BadRequestException('Missing application data');
-    }
+    const dto = await parseMultipartJson(PublicJobApplicationDto, rawData);
 
-    let parsedBody: unknown;
-    try {
-      parsedBody = JSON.parse(rawData);
-    } catch {
-      throw new BadRequestException('Invalid JSON in "data" field');
-    }
-
-    const dto = plainToInstance(PublicJobApplicationDto, parsedBody);
-    const errors = await validate(dto);
-
-    if (errors.length > 0) {
-      throw new BadRequestException(
-        errors.flatMap((e) => Object.values(e.constraints ?? {})),
-      );
-    }
+    // jobId/companyId are never read from the client: the service resolves
+    // them from jobSlug through a trusted DB lookup.
     return this.publicJobsService.applyToJobWithParsedData(jobSlug, dto, file);
   }
 }

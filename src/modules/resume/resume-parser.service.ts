@@ -16,20 +16,15 @@ function isParsedResumeData(value: unknown): value is ResumeData {
 export class ResumeParserService {
   constructor(private readonly fastApi: FastApiService) {}
 
-  private getMimeType(fileName: string): string {
-    const ext = fileName.toLowerCase().split('.').pop() || '';
-    const mimeTypes: Record<string, string> = {
-      pdf: 'application/pdf',
-      doc: 'application/msword',
-      docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-    };
-    return mimeTypes[ext] || 'application/octet-stream';
-  }
+  // ==========================================
+  // CONTROLLER METHODS
+  // ==========================================
 
-  async parseResume(
-    input: string,
-    fileName?: string,
-  ): Promise<ResumeData>;
+  // ==========================================
+  // CROSS-MODULE METHODS
+  // ==========================================
+
+  async parseResume(input: string, fileName?: string): Promise<ResumeData>;
   async parseResume(input: Buffer, fileName: string): Promise<ResumeData>;
   async parseResume(
     input: string | Buffer,
@@ -69,6 +64,20 @@ export class ResumeParserService {
     }
 
     return parsed;
+  }
+
+  // ==========================================
+  // PRIVATE HELPER METHODS
+  // ==========================================
+
+  private getMimeType(fileName: string): string {
+    const ext = fileName.toLowerCase().split('.').pop() || '';
+    const mimeTypes: Record<string, string> = {
+      pdf: 'application/pdf',
+      doc: 'application/msword',
+      docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    };
+    return mimeTypes[ext] || 'application/octet-stream';
   }
 
   private buildRequestBody(

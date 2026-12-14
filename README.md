@@ -4,8 +4,8 @@
 
 Hyrvanta helps companies hire faster through automated resume screening, AI-driven candidate ranking, intelligent shortlisting, and AI interview workflows. This repository contains the core REST API that powers recruiters, candidates, and public job discovery.
 
-> Live API: [evalexa-backend.vercel.app](https://evalexa-backend.vercel.app)  
-> Frontend: [evalexa-frontend.vercel.app](https://evalexa-frontend.vercel.app)
+> Live API: [hyrvanta-backend.vercel.app](https://hyrvanta-backend.vercel.app)  
+> Frontend: [hyrvanta.vercel.app](https://hyrvanta.vercel.app)
 
 ---
 
@@ -395,7 +395,7 @@ Swagger UI can be enabled via `@nestjs/swagger` (already a dependency).
 
 ## Deployment
 
-Current production target appears to be **Vercel** (`evalexa-backend.vercel.app`).
+Current production target appears to be **Vercel** (`hyrvanta-backend.vercel.app`).
 
 General checklist:
 

@@ -45,225 +45,11 @@ export class ApplicationService {
     private readonly mailService: MailService,
   ) {}
 
-  async findByCandidateAndJob(candidateId: string, jobId: string) {
-    return this.db.application.findFirst({
-      where: { candidateId, jobId },
-      select: { id: true, status: true, appliedAt: true },
-    });
-  }
+  // ==========================================
+  // CONTROLLER METHODS
+  // ==========================================
 
-  async getApplication(recruiterCompanyId: string, applicationId: string) {
-    if (!isUUID(applicationId)) {
-      throw new BadRequestException('applicationId must be a valid UUID');
-    }
-
-    const raw = await this.db.application.findUnique({
-      where: { id: applicationId, companyId: recruiterCompanyId },
-      select: applicationDetailSelect,
-    });
-
-    if (!raw) {
-      throw new NotFoundException('Application not found');
-    }
-
-    if (raw.companyId !== recruiterCompanyId) {
-      throw new ForbiddenException(
-        'You do not have access to this application',
-      );
-    }
-
-    const getTaskStatus = (taskType: ProcessingTaskType) =>
-      raw.processingTasks.find((t) => t.taskType === taskType)?.status ?? null;
-
-    const analysis = raw.analysis[0] ?? null;
-
-    return {
-      application: {
-        id: raw.id,
-        status: raw.status,
-        source: raw.source,
-        matchScore: raw.matchScore,
-        rankPosition: raw.rankPosition,
-        isAutoShortlisted: raw.isAutoShortlisted,
-        appliedAt: raw.appliedAt,
-        updatedAt: raw.updatedAt,
-      },
-      job: raw.job,
-      candidate: raw.candidate,
-      resume: raw.resume,
-      analysis: analysis
-        ? {
-            skillMatchScore: analysis.skillMatchScore,
-            experienceScore: analysis.experienceScore,
-            educationScore: analysis.educationScore,
-            overallScore: analysis.overallScore,
-            matchedSkills: analysis.matchedSkills,
-            missingSkills: analysis.missingSkills,
-            strengths: analysis.strengths,
-            weaknesses: analysis.weaknesses,
-            aiSummary: analysis.aiSummary,
-            recommendation: analysis.recommendation,
-            analyzedAt: analysis.analyzedAt,
-          }
-        : null,
-      processing: {
-        resumeParse: getTaskStatus('RESUME_PARSE'),
-        resumeAnalysis: getTaskStatus('RESUME_ANALYSIS'),
-      },
-    };
-  }
-
-  async findAllByJob(
-    companyId: string | null | undefined,
-    jobId: string,
-    query: FindJobApplicationsQueryDto,
-  ) {
-    if (!companyId) {
-      throw new BadRequestException(
-        'Recruiter must have a company to list job applications',
-      );
-    }
-
-    if (!isUUID(jobId)) {
-      throw new BadRequestException('jobId must be a valid UUID');
-    }
-
-    const {
-      page = 1,
-      limit = 20,
-      search,
-      status,
-      sortBy = 'rankPosition',
-      sortOrder = 'asc',
-    } = query;
-
-    await this.requireOwnedJob(companyId, jobId);
-
-    const where: Prisma.ApplicationWhereInput = {
-      jobId,
-      companyId,
-      ...(status?.length ? { status: { in: status } } : {}),
-      ...(search && {
-        candidate: {
-          OR: [
-            {
-              fullName: {
-                contains: search,
-                mode: 'insensitive',
-              },
-            },
-            {
-              email: {
-                contains: search,
-                mode: 'insensitive',
-              },
-            },
-          ],
-        },
-      }),
-    };
-
-    const orderBy: Prisma.ApplicationOrderByWithRelationInput =
-      sortBy === 'matchScore'
-        ? { matchScore: sortOrder }
-        : sortBy === 'appliedAt'
-          ? { appliedAt: sortOrder }
-          : { rankPosition: sortOrder };
-
-    const skip = (page - 1) * limit;
-
-    const [total, applications] = await Promise.all([
-      this.db.application.count({ where }),
-      this.db.application.findMany({
-        where,
-        orderBy,
-        skip,
-        take: limit,
-        select: jobApplicationsListSelect,
-      }),
-    ]);
-
-    return {
-      data: applications,
-      meta: {
-        page,
-        limit,
-        total,
-        totalPages: Math.ceil(total / limit),
-      },
-    };
-  }
-
-  async findHired(companyId: string, query: FindHiredQueryDto = {}) {
-    if (!companyId) {
-      throw new BadRequestException(
-        'Recruiter must have a company to list hired candidates',
-      );
-    }
-
-    const page = Math.max(1, query.page ?? 1);
-    const limit = Math.min(100, Math.max(1, query.limit ?? 20));
-
-    if (query.jobId) {
-      this.assertUuid(query.jobId, 'jobId');
-      await this.requireOwnedJob(companyId, query.jobId);
-    }
-
-    const where: Prisma.ApplicationWhereInput = {
-      companyId,
-      status: ApplicationStatus.HIRED,
-      ...(query.jobId ? { jobId: query.jobId } : {}),
-    };
-
-    const [total, applications] = await Promise.all([
-      this.db.application.count({ where }),
-      this.db.application.findMany({
-        where,
-        orderBy: [{ hiredAt: 'desc' }, { appliedAt: 'desc' }],
-        skip: (page - 1) * limit,
-        take: limit,
-        select: {
-          id: true,
-          status: true,
-          hiredAt: true,
-          appliedAt: true,
-          job: {
-            select: {
-              id: true,
-              title: true,
-            },
-          },
-          candidate: {
-            select: {
-              id: true,
-              fullName: true,
-              email: true,
-              phone: true,
-            },
-          },
-        },
-      }),
-    ]);
-
-    return {
-      success: true,
-      data: applications.map((application) => ({
-        applicationId: application.id,
-        status: application.status,
-        hiredAt: application.hiredAt,
-        appliedAt: application.appliedAt,
-        job: application.job,
-        candidate: application.candidate,
-      })),
-      pagination: {
-        page,
-        limit,
-        total,
-        totalPages: Math.ceil(total / limit) || 1,
-      },
-    };
-  }
-
+  // POST /application/apply
   async applyWithParsedData(
     dto: ApplyWithParsedDto,
     file: UploadedResumeFileDto,
@@ -381,6 +167,7 @@ export class ApplicationService {
     return result;
   }
 
+  // POST /application/jobs/:jobId/bulk
   async bulkImportResumes(
     jobId: string,
     companyId: string,
@@ -465,6 +252,85 @@ export class ApplicationService {
     };
   }
 
+  // GET /application/jobs/:jobId
+  async findAllByJob(
+    companyId: string | null | undefined,
+    jobId: string,
+    query: FindJobApplicationsQueryDto,
+  ) {
+    if (!companyId) {
+      throw new BadRequestException(
+        'Recruiter must have a company to list job applications',
+      );
+    }
+
+    const {
+      page = 1,
+      limit = 20,
+      search,
+      status,
+      sortBy = 'rankPosition',
+      sortOrder = 'asc',
+    } = query;
+
+    await this.requireOwnedJob(companyId, jobId);
+
+    const where: Prisma.ApplicationWhereInput = {
+      jobId,
+      companyId,
+      ...(status?.length ? { status: { in: status } } : {}),
+      ...(search && {
+        candidate: {
+          OR: [
+            {
+              fullName: {
+                contains: search,
+                mode: 'insensitive',
+              },
+            },
+            {
+              email: {
+                contains: search,
+                mode: 'insensitive',
+              },
+            },
+          ],
+        },
+      }),
+    };
+
+    const orderBy: Prisma.ApplicationOrderByWithRelationInput =
+      sortBy === 'matchScore'
+        ? { matchScore: sortOrder }
+        : sortBy === 'appliedAt'
+          ? { appliedAt: sortOrder }
+          : { rankPosition: sortOrder };
+
+    const skip = (page - 1) * limit;
+
+    const [total, applications] = await Promise.all([
+      this.db.application.count({ where }),
+      this.db.application.findMany({
+        where,
+        orderBy,
+        skip,
+        take: limit,
+        select: jobApplicationsListSelect,
+      }),
+    ]);
+
+    return {
+      data: applications,
+      meta: {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit),
+      },
+    };
+  }
+
+  // GET /application/jobs/:jobId/shortlisted
   async getShortlisted(
     companyId: string,
     jobId: string,
@@ -537,6 +403,7 @@ export class ApplicationService {
     };
   }
 
+  // GET /application/jobs/:jobId/rejected
   async getRejected(
     companyId: string,
     jobId: string,
@@ -607,6 +474,135 @@ export class ApplicationService {
     };
   }
 
+  // GET /application/hired
+  async findHired(companyId: string, query: FindHiredQueryDto = {}) {
+    if (!companyId) {
+      throw new BadRequestException(
+        'Recruiter must have a company to list hired candidates',
+      );
+    }
+
+    const page = Math.max(1, query.page ?? 1);
+    const limit = Math.min(100, Math.max(1, query.limit ?? 20));
+
+    if (query.jobId) {
+      await this.requireOwnedJob(companyId, query.jobId);
+    }
+
+    const where: Prisma.ApplicationWhereInput = {
+      companyId,
+      status: ApplicationStatus.HIRED,
+      ...(query.jobId ? { jobId: query.jobId } : {}),
+    };
+
+    const [total, applications] = await Promise.all([
+      this.db.application.count({ where }),
+      this.db.application.findMany({
+        where,
+        orderBy: [{ hiredAt: 'desc' }, { appliedAt: 'desc' }],
+        skip: (page - 1) * limit,
+        take: limit,
+        select: {
+          id: true,
+          status: true,
+          hiredAt: true,
+          appliedAt: true,
+          job: {
+            select: {
+              id: true,
+              title: true,
+            },
+          },
+          candidate: {
+            select: {
+              id: true,
+              fullName: true,
+              email: true,
+              phone: true,
+            },
+          },
+        },
+      }),
+    ]);
+
+    return {
+      success: true,
+      data: applications.map((application) => ({
+        applicationId: application.id,
+        status: application.status,
+        hiredAt: application.hiredAt,
+        appliedAt: application.appliedAt,
+        job: application.job,
+        candidate: application.candidate,
+      })),
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit) || 1,
+      },
+    };
+  }
+
+  // GET /application/:id
+  async getApplication(recruiterCompanyId: string, applicationId: string) {
+    const raw = await this.db.application.findUnique({
+      where: { id: applicationId, companyId: recruiterCompanyId },
+      select: applicationDetailSelect,
+    });
+
+    if (!raw) {
+      throw new NotFoundException('Application not found');
+    }
+
+    if (raw.companyId !== recruiterCompanyId) {
+      throw new ForbiddenException(
+        'You do not have access to this application',
+      );
+    }
+
+    const getTaskStatus = (taskType: ProcessingTaskType) =>
+      raw.processingTasks.find((t) => t.taskType === taskType)?.status ?? null;
+
+    const analysis = raw.analysis[0] ?? null;
+
+    return {
+      application: {
+        id: raw.id,
+        status: raw.status,
+        source: raw.source,
+        matchScore: raw.matchScore,
+        rankPosition: raw.rankPosition,
+        isAutoShortlisted: raw.isAutoShortlisted,
+        appliedAt: raw.appliedAt,
+        updatedAt: raw.updatedAt,
+      },
+      job: raw.job,
+      candidate: raw.candidate,
+      resume: raw.resume,
+      analysis: analysis
+        ? {
+            skillMatchScore: analysis.skillMatchScore,
+            experienceScore: analysis.experienceScore,
+            educationScore: analysis.educationScore,
+            overallScore: analysis.overallScore,
+            matchedSkills: analysis.matchedSkills,
+            missingSkills: analysis.missingSkills,
+            strengths: analysis.strengths,
+            weaknesses: analysis.weaknesses,
+            aiSummary: analysis.aiSummary,
+            recommendation: analysis.recommendation,
+            analyzedAt: analysis.analyzedAt,
+          }
+        : null,
+      processing: {
+        resumeParse: getTaskStatus('RESUME_PARSE'),
+        resumeAnalysis: getTaskStatus('RESUME_ANALYSIS'),
+      },
+    };
+  }
+
+  // POST /application/:id/hire
   async hireApplication(
     companyId: string,
     applicationId: string,
@@ -618,7 +614,6 @@ export class ApplicationService {
       );
     }
 
-    this.assertUuid(applicationId, 'applicationId');
     const application = await this.findOwnedApplication(
       applicationId,
       companyId,
@@ -699,6 +694,106 @@ export class ApplicationService {
         emailSent,
       },
     };
+  }
+
+  /**
+   * API 7 — Finalize shortlist
+   * SHORTLISTED → INTERVIEW
+   * remaining APPLIED → REJECTED
+   *
+   * No isFinalized column: derived from INTERVIEW present + no SHORTLISTED left.
+   */
+  // POST /application/jobs/:jobId/finalize-shortlist
+  async finalizeShortlist(companyId: string, jobId: string) {
+    if (!companyId) {
+      throw new BadRequestException('Recruiter must belong to a company');
+    }
+
+    const job = await this.requireOwnedJob(companyId, jobId);
+
+    const shortlistedCount = await this.db.application.count({
+      where: {
+        jobId,
+        companyId,
+        status: ApplicationStatus.SHORTLISTED,
+      },
+    });
+
+    if (shortlistedCount === 0) {
+      const alreadyInterview = await this.db.application.count({
+        where: {
+          jobId,
+          companyId,
+          status: ApplicationStatus.INTERVIEW,
+        },
+      });
+      if (alreadyInterview > 0) {
+        throw new ConflictException({
+          success: false,
+          message: 'Shortlist is already finalized for this job.',
+          data: { finalizedAt: null },
+        });
+      }
+      throw new BadRequestException(
+        'Cannot finalize. No candidates are shortlisted for this job.',
+      );
+    }
+
+    const [toInterview, toReject] = await this.db.$transaction([
+      this.db.application.updateMany({
+        where: {
+          jobId,
+          companyId,
+          status: ApplicationStatus.SHORTLISTED,
+        },
+        data: { status: ApplicationStatus.INTERVIEW },
+      }),
+      this.db.application.updateMany({
+        where: {
+          jobId,
+          companyId,
+          status: ApplicationStatus.APPLIED,
+        },
+        data: { status: ApplicationStatus.REJECTED },
+      }),
+    ]);
+
+    // Optional: enqueue shortlist notification emails for INTERVIEW apps
+    // this.applicationProcessingProducer.enqueueShortlistEmails?.(jobId).catch(...)
+
+    this.logger.log(
+      `Finalized shortlist job=${jobId}: interview=${toInterview.count} rejected=${toReject.count}`,
+    );
+
+    return {
+      success: true,
+      message: `Shortlist finalized. ${toInterview.count} candidates moved to interview.`,
+      data: {
+        jobId,
+        jobTitle: job.title,
+        finalizedAt: new Date().toISOString(),
+        stats: {
+          totalNotified: toInterview.count,
+          aiSelected: null as number | null,
+          manuallyAdded: null as number | null,
+          movedToInterview: toInterview.count,
+          movedToRejected: toReject.count,
+          emailsSent: 0,
+          emailsFailed: 0,
+        },
+      },
+    };
+  }
+
+  // ==========================================
+  // CROSS-MODULE METHODS
+  // ==========================================
+
+  async findByCandidateAndJob(candidateId: string, jobId: string) {
+    return this.db.application.findFirst({
+      where: { candidateId, jobId },
+      select: { id: true, status: true, appliedAt: true },
+    });
   }
 
   async shortlistOne(companyId: string, applicationId: string) {
@@ -933,95 +1028,6 @@ export class ApplicationService {
   }
 
   /**
-   * API 7 — Finalize shortlist
-   * SHORTLISTED → INTERVIEW
-   * remaining APPLIED → REJECTED
-   *
-   * No isFinalized column: derived from INTERVIEW present + no SHORTLISTED left.
-   */
-  async finalizeShortlist(companyId: string, jobId: string) {
-    if (!companyId) {
-      throw new BadRequestException('Recruiter must belong to a company');
-    }
-    this.assertUuid(jobId, 'jobId');
-
-    const job = await this.requireOwnedJob(companyId, jobId);
-
-    const shortlistedCount = await this.db.application.count({
-      where: {
-        jobId,
-        companyId,
-        status: ApplicationStatus.SHORTLISTED,
-      },
-    });
-
-    if (shortlistedCount === 0) {
-      const alreadyInterview = await this.db.application.count({
-        where: {
-          jobId,
-          companyId,
-          status: ApplicationStatus.INTERVIEW,
-        },
-      });
-      if (alreadyInterview > 0) {
-        throw new ConflictException({
-          success: false,
-          message: 'Shortlist is already finalized for this job.',
-          data: { finalizedAt: null },
-        });
-      }
-      throw new BadRequestException(
-        'Cannot finalize. No candidates are shortlisted for this job.',
-      );
-    }
-
-    const [toInterview, toReject] = await this.db.$transaction([
-      this.db.application.updateMany({
-        where: {
-          jobId,
-          companyId,
-          status: ApplicationStatus.SHORTLISTED,
-        },
-        data: { status: ApplicationStatus.INTERVIEW },
-      }),
-      this.db.application.updateMany({
-        where: {
-          jobId,
-          companyId,
-          status: ApplicationStatus.APPLIED,
-        },
-        data: { status: ApplicationStatus.REJECTED },
-      }),
-    ]);
-
-    // Optional: enqueue shortlist notification emails for INTERVIEW apps
-    // this.applicationProcessingProducer.enqueueShortlistEmails?.(jobId).catch(...)
-
-    this.logger.log(
-      `Finalized shortlist job=${jobId}: interview=${toInterview.count} rejected=${toReject.count}`,
-    );
-
-    return {
-      success: true,
-      message: `Shortlist finalized. ${toInterview.count} candidates moved to interview.`,
-      data: {
-        jobId,
-        jobTitle: job.title,
-        finalizedAt: new Date().toISOString(),
-        stats: {
-          totalNotified: toInterview.count,
-          aiSelected: null as number | null,
-          manuallyAdded: null as number | null,
-          movedToInterview: toInterview.count,
-          movedToRejected: toReject.count,
-          emailsSent: 0,
-          emailsFailed: 0,
-        },
-      },
-    };
-  }
-
-  /**
    * API 8 — Save draft (no lastSavedAt on Job — ephemeral response only)
    */
   async saveShortlistDraft(companyId: string, jobId: string) {
@@ -1077,9 +1083,9 @@ export class ApplicationService {
     };
   }
 
-  // ─────────────────────────────────────────────
-  // Helpers
-  // ─────────────────────────────────────────────
+  // ==========================================
+  // PRIVATE HELPER METHODS
+  // ==========================================
 
   private toShortlistCard(
     app: {

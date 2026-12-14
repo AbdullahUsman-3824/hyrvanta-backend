@@ -28,55 +28,11 @@ const userPublicSelect = {
 export class UsersService {
   constructor(private readonly db: DatabaseService) {}
 
-  private normalizeEmail(email: string): string {
-    return email.trim().toLowerCase();
-  }
+  // ==========================================
+  // CONTROLLER METHODS
+  // ==========================================
 
-  private hasPrismaErrorCode(error: unknown, code: string): boolean {
-    return (
-      typeof error === 'object' &&
-      error !== null &&
-      'code' in error &&
-      (error as { code?: string }).code === code
-    );
-  }
-
-  async findByEmail(email: string) {
-    return this.db.user.findUnique({
-      where: { email: this.normalizeEmail(email) },
-    });
-  }
-
-  async create(createUserDto: CreateUserDto) {
-    const email = this.normalizeEmail(createUserDto.email);
-    const hashedPassword = await hash(createUserDto.password, 10);
-
-    const existingUser = await this.db.user.findUnique({
-      where: { email },
-    });
-    if (existingUser) {
-      throw new BadRequestException('Email is already registered');
-    }
-
-    try {
-      return await this.db.user.create({
-        data: {
-          ...createUserDto,
-          password: hashedPassword,
-          role: createUserDto.role ?? 'recruiter',
-          email,
-          companyId: null,
-        },
-        select: userPublicSelect,
-      });
-    } catch (error: unknown) {
-      if (this.hasPrismaErrorCode(error, 'P2002')) {
-        throw new BadRequestException('Email is already registered');
-      }
-      throw error;
-    }
-  }
-
+  // GET /users
   findAll() {
     return this.db.user.findMany({
       orderBy: { createdAt: 'desc' },
@@ -84,6 +40,8 @@ export class UsersService {
     });
   }
 
+  // GET /users/:id
+  // GET /auth/session
   async findOne(id: string) {
     const user = await this.db.user.findUnique({
       where: { id },
@@ -97,6 +55,7 @@ export class UsersService {
     return user;
   }
 
+  // PATCH /users/:id
   async update(id: string, updateUserDto: UpdateUserDto) {
     const user = await this.db.user.findUnique({
       where: { id },
@@ -150,6 +109,7 @@ export class UsersService {
     }
   }
 
+  // DELETE /users/:id
   async remove(id: string) {
     const user = await this.db.user.findUnique({
       where: { id },
@@ -181,5 +141,62 @@ export class UsersService {
       }
       throw error;
     }
+  }
+
+  // ==========================================
+  // CROSS-MODULE METHODS
+  // ==========================================
+
+  async findByEmail(email: string) {
+    return this.db.user.findUnique({
+      where: { email: this.normalizeEmail(email) },
+    });
+  }
+
+  async create(createUserDto: CreateUserDto) {
+    const email = this.normalizeEmail(createUserDto.email);
+    const hashedPassword = await hash(createUserDto.password, 10);
+
+    const existingUser = await this.db.user.findUnique({
+      where: { email },
+    });
+    if (existingUser) {
+      throw new BadRequestException('Email is already registered');
+    }
+
+    try {
+      return await this.db.user.create({
+        data: {
+          ...createUserDto,
+          password: hashedPassword,
+          role: createUserDto.role ?? 'recruiter',
+          email,
+          companyId: null,
+        },
+        select: userPublicSelect,
+      });
+    } catch (error: unknown) {
+      if (this.hasPrismaErrorCode(error, 'P2002')) {
+        throw new BadRequestException('Email is already registered');
+      }
+      throw error;
+    }
+  }
+
+  // ==========================================
+  // PRIVATE HELPER METHODS
+  // ==========================================
+
+  private normalizeEmail(email: string): string {
+    return email.trim().toLowerCase();
+  }
+
+  private hasPrismaErrorCode(error: unknown, code: string): boolean {
+    return (
+      typeof error === 'object' &&
+      error !== null &&
+      'code' in error &&
+      (error as { code?: string }).code === code
+    );
   }
 }
