@@ -88,7 +88,7 @@ export class MailService {
     companyLogo?: string;
   }): string {
     const logoInner = companyLogo
-      ? `<img src="${companyLogo}" alt="${companyName ?? 'Evalexa'}" width="40" height="40"
+      ? `<img src="${companyLogo}" alt="${companyName ?? 'Hyrvanta'}" width="40" height="40"
             style="display:block;width:40px;height:40px;border-radius:10px;object-fit:contain;border:0;" />`
       : `<span style="font-family:'Syne',system-ui,sans-serif;font-size:24px;
                font-weight:800;color:${BRAND.white};letter-spacing:-0.5px;line-height:1;">
@@ -184,7 +184,7 @@ export class MailService {
           <tr>
             <td class="px-mobile" align="center" style="padding:24px 40px;background-color:${BRAND.bgNavy};border-top:1px solid ${BRAND.border};text-align:center;">
               <p style="margin:0;font-size:13px;color:${BRAND.textMuted};text-align:center;">
-                Powered by <a href="${this.frontendUrl}" style="color:${BRAND.cyan};font-weight:600;">Evalexa</a>
+                Powered by <a href="${this.frontendUrl}" style="color:${BRAND.cyan};font-weight:600;">Hyrvanta</a>
               </p>
               <p style="margin:6px 0 0;font-size:11px;color:#64748B;text-align:center;">
                 AI-Powered Recruitment Platform
@@ -204,9 +204,9 @@ export class MailService {
 
     const html = this.buildHtmlEmail({
       title: 'Verify your email',
-      preheader: `Your Evalexa verification code is ${otp}.`,
+      preheader: `Your Hyrvanta verification code is ${otp}.`,
       bodyContent: `
-        <p style="margin:0 0 32px;text-align:center;">Welcome to Evalexa. Enter the code below to confirm your email address.</p>
+        <p style="margin:0 0 32px;text-align:center;">Welcome to Hyrvanta. Enter the code below to confirm your email address.</p>
         <div style="background-color:${BRAND.bgNavy};border-radius:12px;padding:32px 16px;margin:0 0 32px;text-align:center;">
           <div class="otp-digits"
                style="font-family:'Syne',system-ui,sans-serif;font-size:40px;font-weight:700;
@@ -227,9 +227,9 @@ export class MailService {
       await this.transporter.sendMail({
         from: this.mailFrom,
         to: email,
-        subject: 'Verify your email – Evalexa',
+        subject: 'Verify your email – Hyrvanta',
         html,
-        text: `Your Evalexa verification code is ${otp}. It expires in 10 minutes.`,
+        text: `Your Hyrvanta verification code is ${otp}. It expires in 10 minutes.`,
       });
     } catch (error: unknown) {
       const message =
@@ -248,9 +248,9 @@ export class MailService {
 
     const html = this.buildHtmlEmail({
       title: 'Reset your password',
-      preheader: `Your Evalexa password reset code is ${otp}.`,
+      preheader: `Your Hyrvanta password reset code is ${otp}.`,
       bodyContent: `
-        <p style="margin:0 0 32px;text-align:center;">We received a request to reset your Evalexa password. Use the code below to proceed.</p>
+        <p style="margin:0 0 32px;text-align:center;">We received a request to reset your Hyrvanta password. Use the code below to proceed.</p>
         <div style="background-color:${BRAND.bgNavy};border-radius:12px;padding:32px 16px;margin:0 0 32px;text-align:center;">
           <div class="otp-digits"
                style="font-family:'Syne',system-ui,sans-serif;font-size:40px;font-weight:700;
@@ -271,9 +271,9 @@ export class MailService {
       await this.transporter.sendMail({
         from: this.mailFrom,
         to: email,
-        subject: 'Reset your password – Evalexa',
+        subject: 'Reset your password – Hyrvanta',
         html,
-        text: `Your Evalexa password reset code is ${otp}. It expires in 10 minutes.`,
+        text: `Your Hyrvanta password reset code is ${otp}. It expires in 10 minutes.`,
       });
     } catch (error: unknown) {
       const message =
@@ -400,7 +400,7 @@ export class MailService {
         subject:
           companyName && jobTitle
             ? `Interview verification code: ${jobTitle} at ${companyName}`
-            : 'Your interview verification code – Evalexa',
+            : 'Your interview verification code – Hyrvanta',
         html,
         text: [
           companyName && jobTitle

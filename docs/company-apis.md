@@ -36,7 +36,7 @@ Creates a company owned by the authenticated recruiter. A recruiter can own only
 ```bash
 curl -X POST https://api.example.com/companies \
   -H "Authorization: Bearer <token>" \
-  -F "name=Evalexa" \
+  -F "name=Hyrvanta" \
   -F "industry=Software" \
   -F "location=Okara, Punjab, PK" \
   -F "description=AI-powered recruitment platform" \
@@ -50,8 +50,8 @@ curl -X POST https://api.example.com/companies \
 ```json
 {
   "id": "c1a2b3c4-...",
-  "name": "Evalexa",
-  "slug": "evalexa",
+  "name": "Hyrvanta",
+  "slug": "hyrvanta",
   "logo": "https://<project>.supabase.co/storage/v1/object/public/company-logos/c1a2b3c4/logo-...png",
   "banner": null,
   "industry": "Software",
@@ -95,8 +95,8 @@ Returns all companies created by the authenticated recruiter (currently a recrui
 [
   {
     "id": "c1a2b3c4-...",
-    "name": "Evalexa",
-    "slug": "evalexa",
+    "name": "Hyrvanta",
+    "slug": "hyrvanta",
     "...": "..."
   }
 ]

@@ -1,6 +1,6 @@
 # Candidate APIs
 
-This document describes the current candidate-related APIs for the Evalexa backend.
+This document describes the current candidate-related APIs for the Hyrvanta backend.
 
 ## Authentication
 

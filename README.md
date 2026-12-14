@@ -1,8 +1,8 @@
-# Evalexa Backend
+# Hyrvanta Backend
 
 **AI-powered recruitment platform backend** built with NestJS, Prisma, and PostgreSQL.
 
-Evalexa helps companies hire faster through automated resume screening, AI-driven candidate ranking, intelligent shortlisting, and AI interview workflows. This repository contains the core REST API that powers recruiters, candidates, and public job discovery.
+Hyrvanta helps companies hire faster through automated resume screening, AI-driven candidate ranking, intelligent shortlisting, and AI interview workflows. This repository contains the core REST API that powers recruiters, candidates, and public job discovery.
 
 > Live API: [evalexa-backend.vercel.app](https://evalexa-backend.vercel.app)  
 > Frontend: [evalexa-frontend.vercel.app](https://evalexa-frontend.vercel.app)
@@ -33,7 +33,7 @@ Evalexa helps companies hire faster through automated resume screening, AI-drive
 
 ## Overview
 
-Evalexa is an end-to-end recruitment platform that automates the most time-consuming parts of hiring:
+Hyrvanta is an end-to-end recruitment platform that automates the most time-consuming parts of hiring:
 
 1. **Job posting** with rich skill requirements and AI configuration
 2. **Candidate applications** (public form + bulk resume upload)
@@ -438,4 +438,4 @@ This project is currently marked as **UNLICENSED** (private). Contact the reposi
 
 ---
 
-**Evalexa** — Hire smarter. Hire faster.
+**Hyrvanta** — Hire smarter. Hire faster.

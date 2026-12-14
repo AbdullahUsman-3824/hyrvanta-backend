@@ -1,6 +1,6 @@
 # Public APIs
 
-This document describes the public-facing APIs exposed by the Evalexa backend.
+This document describes the public-facing APIs exposed by the Hyrvanta backend.
 
 ## Authentication
 
@@ -70,7 +70,7 @@ Returns only open, non-expired jobs.
     {
       "id": "job-uuid",
       "title": "Senior Backend Engineer",
-      "slug": "senior-backend-engineer-at-evalexa",
+      "slug": "senior-backend-engineer-at-hyrvanta",
       "description": "Build and maintain core backend services.",
       "jobType": "FULL_TIME",
       "experienceLevel": "SENIOR",
@@ -84,12 +84,12 @@ Returns only open, non-expired jobs.
       "updatedAt": "2026-05-09T10:00:00.000Z",
       "company": {
         "id": "company-uuid",
-        "name": "Evalexa",
-        "slug": "evalexa",
+        "name": "Hyrvanta",
+        "slug": "hyrvanta",
         "logo": null,
         "industry": "Software",
         "companySize": "51-200",
-        "website": "https://evalexa.com",
+        "website": "https://hyrvanta.com",
         "location": "Lahore, Pakistan",
         "description": "Product company focused on recruitment tech.",
         "createdAt": "2026-05-01T00:00:00.000Z",
@@ -142,7 +142,7 @@ Finds a job by slug and returns public-safe job data.
 
 ### Example
 
-`GET /public/jobs/senior-backend-engineer-at-evalexa`
+`GET /public/jobs/senior-backend-engineer-at-hyrvanta`
 
 ### 4) Similar Jobs
 
@@ -152,7 +152,7 @@ Returns jobs with related skills, experience level, job type, or work model.
 
 ### Example
 
-`GET /public/jobs/senior-backend-engineer-at-evalexa/similar`
+`GET /public/jobs/senior-backend-engineer-at-hyrvanta/similar`
 
 ### 5) Apply to a Job
 
@@ -183,7 +183,7 @@ Submits a public application using `multipart/form-data`.
 ### Example Request
 
 ```bash
-curl -X POST http://localhost:3000/public/jobs/senior-backend-engineer-at-evalexa/apply \
+curl -X POST http://localhost:3000/public/jobs/senior-backend-engineer-at-hyrvanta/apply \
   -F "firstName=Alice" \
   -F "lastName=Johnson" \
   -F "email=alice@example.com" \
@@ -220,7 +220,7 @@ Returns public companies with open job counts.
 
 ### Example
 
-`GET /public/companies?search=evalexa&sort=name-asc`
+`GET /public/companies?search=hyrvanta&sort=name-asc`
 
 ### Example Response
 
@@ -229,12 +229,12 @@ Returns public companies with open job counts.
   "items": [
     {
       "id": "company-uuid",
-      "name": "Evalexa",
-      "slug": "evalexa",
+      "name": "Hyrvanta",
+      "slug": "hyrvanta",
       "logo": null,
       "industry": "Software",
       "companySize": "51-200",
-      "website": "https://evalexa.com",
+      "website": "https://hyrvanta.com",
       "location": "Lahore, Pakistan",
       "description": "Product company focused on recruitment tech.",
       "createdAt": "2026-05-01T00:00:00.000Z",
@@ -261,7 +261,7 @@ Returns public-safe company data with an open jobs count.
 
 ### Example
 
-`GET /public/companies/evalexa`
+`GET /public/companies/hyrvanta`
 
 ### 3) Company Jobs
 
@@ -275,7 +275,7 @@ Uses the same query parameters as `GET /public/jobs`.
 
 ### Example
 
-`GET /public/companies/evalexa/jobs?sort=deadline&limit=10`
+`GET /public/companies/hyrvanta/jobs?sort=deadline&limit=10`
 
 ## Error Cases
 

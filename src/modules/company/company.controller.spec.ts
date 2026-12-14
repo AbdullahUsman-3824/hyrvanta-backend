@@ -33,7 +33,7 @@ describe('CompanyController', () => {
   it('create delegates authenticated user id and dto to service', async () => {
     const user: JwtPayload = {
       sub: '11111111-1111-1111-1111-111111111111',
-      email: 'r@evalexa.com',
+      email: 'r@hyrvanta.com',
     };
     const dto = {
       name: 'Acme Inc',
@@ -53,7 +53,7 @@ describe('CompanyController', () => {
   it('findAll delegates authenticated user id to service', async () => {
     const user: JwtPayload = {
       sub: '22222222-2222-2222-2222-222222222222',
-      email: 'r@evalexa.com',
+      email: 'r@hyrvanta.com',
     };
 
     await controller.findAll(user);
@@ -66,7 +66,7 @@ describe('CompanyController', () => {
   it('findOne delegates authenticated user id and company id', async () => {
     const user: JwtPayload = {
       sub: '22222222-2222-2222-2222-222222222222',
-      email: 'r@evalexa.com',
+      email: 'r@hyrvanta.com',
     };
 
     await controller.findOne(user, '33333333-3333-3333-3333-333333333333');
@@ -80,7 +80,7 @@ describe('CompanyController', () => {
   it('update delegates authenticated user id, company id and dto', async () => {
     const user: JwtPayload = {
       sub: '22222222-2222-2222-2222-222222222222',
-      email: 'r@evalexa.com',
+      email: 'r@hyrvanta.com',
     };
     const dto = { name: 'Renamed' };
 
@@ -96,7 +96,7 @@ describe('CompanyController', () => {
   it('remove delegates authenticated user id and company id', async () => {
     const user: JwtPayload = {
       sub: '22222222-2222-2222-2222-222222222222',
-      email: 'r@evalexa.com',
+      email: 'r@hyrvanta.com',
     };
 
     await controller.remove(user, '33333333-3333-3333-3333-333333333333');

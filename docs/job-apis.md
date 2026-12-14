@@ -1,6 +1,6 @@
 # Job APIs
 
-This document describes the current job-related APIs for the Evalexa backend.
+This document describes the current job-related APIs for the Hyrvanta backend.
 
 ## Authentication
 
@@ -145,7 +145,7 @@ Use `GET /skills` to fetch the available skill ids before creating or updating a
   "companyId": "44444444-4444-4444-4444-444444444444",
   "createdBy": "77777777-7777-7777-7777-777777777777",
   "title": "Senior Backend Engineer",
-  "slug": "senior-backend-engineer-at-evalexa",
+  "slug": "senior-backend-engineer-at-hyrvanta",
   "department": "Engineering",
   "description": "Build and maintain core backend services.",
   "responsibilities": "Write, review, and maintain backend services.",
@@ -164,7 +164,7 @@ Use `GET /skills` to fetch the available skill ids before creating or updating a
   "updatedAt": "2026-05-30T00:00:00.000Z",
   "company": {
     "id": "44444444-4444-4444-4444-444444444444",
-    "name": "Evalexa",
+    "name": "Hyrvanta",
     "logo": null,
     "location": "Lahore, Pakistan"
   },
