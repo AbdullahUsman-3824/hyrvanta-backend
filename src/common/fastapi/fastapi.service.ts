@@ -125,7 +125,9 @@ export class FastApiService {
       this.logger.error(`FastAPI ${path} failed`, error);
     }
 
-    const message = error instanceof Error ? error.message : 'Unknown error';
-    throw new BadRequestException(`FastAPI call failed (${path}): ${message}`);
+    // Details stay in the log above; the caller only learns that the AI step failed.
+    throw new BadRequestException(
+      'The AI service could not process this request. Please try again.',
+    );
   }
 }

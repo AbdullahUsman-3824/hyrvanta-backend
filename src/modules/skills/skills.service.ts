@@ -1,5 +1,6 @@
 import {
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -99,7 +100,9 @@ export class SkillsService {
   }
 
   // PATCH /skills/:id
-  async update(id: string, updateSkillDto: UpdateSkillDto) {
+  async update(id: string, updateSkillDto: UpdateSkillDto, companyId: string) {
+    await this.assertNotSharedWithOtherCompanies(id, companyId);
+
     try {
       return await this.db.skill.update({
         where: { id },
@@ -137,7 +140,9 @@ export class SkillsService {
   }
 
   // DELETE /skills/:id
-  async remove(id: string) {
+  async remove(id: string, companyId: string) {
+    await this.assertNotSharedWithOtherCompanies(id, companyId);
+
     try {
       await this.db.skill.delete({
         where: { id },
@@ -160,4 +165,22 @@ export class SkillsService {
   // ==========================================
   // PRIVATE HELPER METHODS
   // ==========================================
+
+  // Skills are shared by every company. Renaming or deleting one that another
+  // company's job uses would change that company's job, so only skills used by
+  // the caller's own jobs (or by none) can be changed.
+  private async assertNotSharedWithOtherCompanies(
+    skillId: string,
+    companyId: string,
+  ) {
+    const usedElsewhere = await this.db.jobSkill.count({
+      where: { skillId, job: { companyId: { not: companyId } } },
+    });
+
+    if (usedElsewhere > 0) {
+      throw new ForbiddenException(
+        'This skill is used by other companies and cannot be changed. Create a new skill instead.',
+      );
+    }
+  }
 }

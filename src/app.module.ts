@@ -1,4 +1,6 @@
 import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { HttpModule } from '@nestjs/axios';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { BullModule } from '@nestjs/bullmq';
@@ -21,9 +23,18 @@ import { ProcessingModule } from './modules/processing/processing.module';
 import { QStashModule } from './common/infrastructure/qstash/qstash.module';
 import { InterviewModule } from './modules/interview/interview.module';
 import { FastApiModule } from './common/fastapi/fastapi.module';
+import { DashboardModule } from './modules/dashboard/dashboard.module';
 
 @Module({
   imports: [
+    // Default: 20 req/min per IP for every route; endpoints override it with @Throttle().
+    ThrottlerModule.forRoot([
+      {
+        name: 'default',
+        ttl: 60_000,
+        limit: 20,
+      },
+    ]),
     ConfigModule.forRoot({
       isGlobal: true,
       envFilePath: ['.env.local', '.env'],
@@ -62,8 +73,9 @@ import { FastApiModule } from './common/fastapi/fastapi.module';
     QStashModule,
     InterviewModule,
     FastApiModule,
+    DashboardModule,
   ],
   controllers: [AppController],
-  providers: [AppService],
+  providers: [AppService, { provide: APP_GUARD, useClass: ThrottlerGuard }],
 })
 export class AppModule {}

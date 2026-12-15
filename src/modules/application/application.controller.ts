@@ -19,7 +19,10 @@ import { FileInterceptor, FilesInterceptor } from '@nestjs/platform-express';
 import type { Express } from 'express';
 import { parseMultipartJson } from '../../common/helpers/parse-multipart-json';
 import { requireCompanyId } from '../../common/helpers/require-company-id';
-import { RESUME_UPLOAD_OPTIONS } from '../../common/helpers/resume-upload';
+import {
+  RESUME_UPLOAD_OPTIONS,
+  ResumeContentPipe,
+} from '../../common/helpers/resume-upload';
 import { User } from '../auth/decorators/user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import type { JwtPayload } from '../auth/interfaces/jwt-payload.interface';
@@ -50,7 +53,7 @@ export class ApplicationController {
   @UseInterceptors(FileInterceptor('file', RESUME_UPLOAD_OPTIONS))
   async applyWithParsedData(
     @User() user: JwtPayload,
-    @UploadedFile() file: Express.Multer.File,
+    @UploadedFile(ResumeContentPipe) file: Express.Multer.File,
     @Body('data') rawData: string,
   ) {
     if (!file) {
@@ -75,7 +78,7 @@ export class ApplicationController {
   bulkImport(
     @User() user: JwtPayload,
     @Param('jobId', ParseUUIDPipe) jobId: string,
-    @UploadedFiles() files: Express.Multer.File[],
+    @UploadedFiles(ResumeContentPipe) files: Express.Multer.File[],
   ) {
     if (!files?.length) {
       throw new BadRequestException('At least one file is required');

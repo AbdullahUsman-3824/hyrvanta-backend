@@ -59,15 +59,15 @@ export class JobProcessingService {
 
     if (!jp) return null;
 
-    const total = jp.totalApplications;
-    const completed = jp.processedApplications;
-    const failed = jp.failedApplications;
+    const { total, completed, failed } = await this.countApplicationProgress(
+      jobId,
+    );
     const processing = Math.max(total - completed - failed, 0);
 
     return {
       jobId: jp.jobId,
       jobProcessingId: jp.id,
-      status: jp.status,
+      status: this.reportedStatus(jp.status, processing, failed),
       currentTask: jp.currentTask,
       progress: {
         total,
@@ -334,4 +334,47 @@ export class JobProcessingService {
   // ==========================================
   // PRIVATE HELPER METHODS
   // ==========================================
+
+  // Count Applications By Their Real Processing Outcome
+  private async countApplicationProgress(
+    jobId: string,
+  ): Promise<{ total: number; completed: number; failed: number }> {
+    const rows = await this.db.$queryRaw<
+      { total: number; completed: number; failed: number }[]
+    >`
+      WITH progress AS (
+        SELECT
+          EXISTS (
+            SELECT 1 FROM processing_tasks t
+            WHERE t.application_id = a.id
+              AND t."taskType" = 'RESUME_ANALYSIS'
+              AND t.status IN ('COMPLETED', 'SKIPPED')
+          ) AS done,
+          EXISTS (
+            SELECT 1 FROM processing_tasks t
+            WHERE t.application_id = a.id
+              AND t.status = 'FAILED'
+          ) AS has_failure
+        FROM applications a
+        WHERE a.job_id = ${jobId}::uuid
+      )
+      SELECT
+        COUNT(*)::int AS total,
+        COUNT(*) FILTER (WHERE done)::int AS completed,
+        COUNT(*) FILTER (WHERE NOT done AND has_failure)::int AS failed
+      FROM progress
+    `;
+
+    return rows[0] ?? { total: 0, completed: 0, failed: 0 };
+  }
+
+  // A Run With Nothing Left In Flight Is Not Running
+  private reportedStatus(
+    status: ProcessingStatus,
+    processing: number,
+    failed: number,
+  ): ProcessingStatus {
+    if (status !== ProcessingStatus.RUNNING || processing > 0) return status;
+    return failed > 0 ? ProcessingStatus.FAILED : ProcessingStatus.COMPLETED;
+  }
 }

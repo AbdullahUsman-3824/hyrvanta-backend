@@ -8,6 +8,15 @@ import { ConfigService } from '@nestjs/config';
 import * as nodemailer from 'nodemailer';
 import { requireEnvUrl } from '../../common/helpers/env';
 
+// Names, titles and other values typed by users end up inside HTML emails.
+const escapeHtml = (value: string): string =>
+  value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+
 const BRAND = {
   bgPage: '#0B1120',
   bgCard: '#0F172A',
@@ -174,8 +183,8 @@ export class MailService {
     });
 
     const metaBits: string[] = [];
-    if (jobLocation) metaBits.push(`${jobLocation}`);
-    if (salaryRange) metaBits.push(`${salaryRange}`);
+    if (jobLocation) metaBits.push(`${escapeHtml(jobLocation)}`);
+    if (salaryRange) metaBits.push(`${escapeHtml(salaryRange)}`);
     const metaHtml = metaBits.length
       ? `<div style="margin-top:12px;font-size:14px;color:${BRAND.textMuted};text-align:center;">
            ${metaBits.join(' &nbsp;&nbsp;·&nbsp;&nbsp; ')}
@@ -194,10 +203,10 @@ export class MailService {
         
         <div style="background-color:${BRAND.bgNavy};border-radius:12px;padding:24px;margin:0 0 32px;text-align:center;">
           <div style="font-size:12px;color:${BRAND.cyan};font-weight:700;letter-spacing:1.5px;text-transform:uppercase;margin-bottom:8px;text-align:center;">
-            ${companyName}
+            ${escapeHtml(companyName)}
           </div>
           <div style="font-family:'Syne',system-ui,sans-serif;font-size:24px;font-weight:700;color:${BRAND.white};line-height:1.3;text-align:center;">
-            ${jobTitle}
+            ${escapeHtml(jobTitle)}
           </div>
           ${metaHtml}
         </div>
@@ -246,7 +255,7 @@ export class MailService {
       companyName,
       companyLogo,
       bodyContent: `
-        <p style="margin:0 0 32px;text-align:center;">Enter the code below to verify your identity${jobTitle ? ` and continue with your ${jobTitle} interview` : ' and continue with your interview'}.</p>
+        <p style="margin:0 0 32px;text-align:center;">Enter the code below to verify your identity${jobTitle ? ` and continue with your ${escapeHtml(jobTitle)} interview` : ' and continue with your interview'}.</p>
         <div style="background-color:${BRAND.bgNavy};border-radius:12px;padding:32px 16px;margin:0 0 32px;text-align:center;">
           <div class="otp-digits"
                style="font-family:'Syne',system-ui,sans-serif;font-size:40px;font-weight:700;
@@ -309,7 +318,7 @@ export class MailService {
         <tr>
           <td style="padding:12px 0;font-size:14px;color:${BRAND.textMuted};border-top:1px solid ${BRAND.border};text-align:left;">Salary</td>
           <td style="padding:12px 0;font-size:14px;color:${BRAND.white};font-weight:600;border-top:1px solid ${BRAND.border};text-align:right;">
-            ${salaryRange}
+            ${escapeHtml(salaryRange)}
           </td>
         </tr>`);
     }
@@ -318,7 +327,7 @@ export class MailService {
         <tr>
           <td style="padding:12px 0;font-size:14px;color:${BRAND.textMuted};border-top:1px solid ${BRAND.border};text-align:left;">Start date</td>
           <td style="padding:12px 0;font-size:14px;color:${BRAND.white};font-weight:600;border-top:1px solid ${BRAND.border};text-align:right;">
-            ${startDate}
+            ${escapeHtml(startDate)}
           </td>
         </tr>`);
     }
@@ -335,7 +344,7 @@ export class MailService {
       companyLogo,
       bodyContent: `
         <p style="margin:0 0 24px;font-size:18px;color:${BRAND.white};text-align:center;">
-          Congratulations, <strong>${candidateName}</strong>!
+          Congratulations, <strong>${escapeHtml(candidateName)}</strong>!
         </p>
         <p style="margin:0 0 24px;text-align:center;">
           We are pleased to inform you that you have been selected for the next stage of our recruitment process. Our recruitment team will contact you shortly regarding the next steps.
@@ -343,10 +352,10 @@ export class MailService {
 
         <div style="background-color:${BRAND.bgNavy};border-radius:12px;padding:24px;margin:0 0 32px;text-align:left;">
           <div style="font-size:12px;color:${BRAND.success};font-weight:700;letter-spacing:1.5px;text-transform:uppercase;margin-bottom:8px;text-align:left;">
-            ${companyName}
+            ${escapeHtml(companyName)}
           </div>
           <div style="font-family:'Syne',system-ui,sans-serif;font-size:24px;font-weight:700;color:${BRAND.white};line-height:1.3;text-align:left;">
-            ${jobTitle}
+            ${escapeHtml(jobTitle)}
           </div>
           ${detailsHtml}
         </div>
@@ -410,7 +419,7 @@ export class MailService {
     companyLogo?: string;
   }): string {
     const logoInner = companyLogo
-      ? `<img src="${companyLogo}" alt="${companyName ?? 'Hyrvanta'}" width="40" height="40"
+      ? `<img src="${escapeHtml(companyLogo)}" alt="${escapeHtml(companyName ?? 'Hyrvanta')}" width="40" height="40"
             style="display:block;width:40px;height:40px;border-radius:10px;object-fit:contain;border:0;" />`
       : `<span style="font-family:'Syne',system-ui,sans-serif;font-size:24px;
                font-weight:800;color:${BRAND.white};letter-spacing:-0.5px;line-height:1;">
@@ -468,7 +477,7 @@ export class MailService {
 <body style="margin:0;padding:0;background-color:${BRAND.bgPage};font-family:'DM Sans',system-ui,-apple-system,sans-serif;color:${BRAND.textMuted};line-height:1.6;">
 
   <div style="display:none;font-size:1px;color:${BRAND.bgPage};line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;">
-    ${preheader}
+    ${escapeHtml(preheader)}
   </div>
 
   <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="background-color:${BRAND.bgPage};">
@@ -482,7 +491,7 @@ export class MailService {
           <tr>
             <td class="px-mobile" align="center" style="padding:40px 40px 24px;text-align:center;">
               <div style="margin-bottom:16px;text-align:center;">${logoBlock}</div>
-              ${companyName ? `<div style="font-size:12px;color:${BRAND.textMuted};text-transform:uppercase;letter-spacing:2px;font-weight:600;text-align:center;">via ${companyName}</div>` : ''}
+              ${companyName ? `<div style="font-size:12px;color:${BRAND.textMuted};text-transform:uppercase;letter-spacing:2px;font-weight:600;text-align:center;">via ${escapeHtml(companyName)}</div>` : ''}
             </td>
           </tr>
           <tr>

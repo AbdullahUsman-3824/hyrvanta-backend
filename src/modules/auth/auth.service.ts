@@ -1,6 +1,5 @@
 import {
   BadRequestException,
-  NotFoundException,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -29,9 +28,19 @@ type LoginResponse = {
   user: LoginUserResponse;
 };
 
+const INVALID_CODE_MESSAGE = 'Invalid or expired code. Request a new one.';
+const PASSWORD_RESET_SENT_MESSAGE =
+  'If an account exists for this email, a reset code has been sent.';
+const VERIFICATION_RESENT_MESSAGE =
+  'If a sign-up is pending for this email, a new code has been sent.';
+
 @Injectable()
 export class AuthService {
   private readonly otpTtlMs = 10 * 60 * 1000;
+  private readonly maxOtpAttempts = 5;
+  // Wrong guesses per code. After maxOtpAttempts the code itself is deleted,
+  // so the limit holds even when requests reach different server instances.
+  private readonly failedOtpAttempts = new Map<string, number>();
 
   constructor(
     private readonly jwtService: JwtService,
@@ -71,6 +80,7 @@ export class AuthService {
     const otp = this.generateOtp();
 
     await this.storeUserOtp(pendingRegistration.id, otp);
+    this.failedOtpAttempts.delete(`verify:${pendingRegistration.email}`);
     await this.mailService.sendVerificationOtp(pendingRegistration.email, otp);
 
     return {
@@ -100,14 +110,8 @@ export class AuthService {
         },
       });
 
-    if (!pendingRegistration) {
-      throw new NotFoundException(
-        'No pending registration found for this email',
-      );
-    }
-
-    if (!pendingRegistration.emailVerificationOtp) {
-      throw new BadRequestException('No OTP found. Please request a new one.');
+    if (!pendingRegistration?.emailVerificationOtp) {
+      throw new BadRequestException(INVALID_CODE_MESSAGE);
     }
 
     if (
@@ -124,8 +128,15 @@ export class AuthService {
     );
 
     if (!isOtpValid) {
-      throw new BadRequestException('Invalid OTP');
+      await this.recordFailedOtpAttempt(`verify:${normalizedEmail}`, () =>
+        this.db.emailVerificationOtp.deleteMany({
+          where: { pendingUserRegistrationId: pendingRegistration.id },
+        }),
+      );
+      throw new BadRequestException(INVALID_CODE_MESSAGE);
     }
+
+    this.failedOtpAttempts.delete(`verify:${normalizedEmail}`);
 
     const user = await this.db.$transaction(async (transaction) => {
       const createdUser = await transaction.user.create({
@@ -138,15 +149,7 @@ export class AuthService {
           companyId: null,
           isVerified: true,
         },
-        select: {
-          id: true,
-          fullName: true,
-          email: true,
-          role: true,
-          companyId: true,
-          isVerified: true,
-          isActive: true,
-        },
+        omit: { password: true },
       });
 
       await transaction.pendingUserRegistration.delete({
@@ -156,9 +159,13 @@ export class AuthService {
       return createdUser;
     });
 
+    // The code proves the person owns the email and they chose the password
+    // moments ago, so sign them in here instead of asking for it again.
+    const session = await this.login(user);
+
     return {
       message: 'Email verified successfully. Account created.',
-      user,
+      ...session,
     };
   }
 
@@ -175,16 +182,15 @@ export class AuthService {
       });
 
     if (!pendingRegistration) {
-      throw new NotFoundException(
-        'No pending registration found for this email',
-      );
+      return { message: VERIFICATION_RESENT_MESSAGE };
     }
 
     const otp = this.generateOtp();
     await this.storeUserOtp(pendingRegistration.id, otp);
+    this.failedOtpAttempts.delete(`verify:${pendingRegistration.email}`);
     await this.mailService.sendVerificationOtp(pendingRegistration.email, otp);
 
-    return { message: 'OTP resent successfully' };
+    return { message: VERIFICATION_RESENT_MESSAGE };
   }
 
   // POST /auth/login
@@ -201,16 +207,17 @@ export class AuthService {
       throw new UnauthorizedException('Invalid credentials');
     }
 
-    if (!user.isVerified) {
-      throw new UnauthorizedException('Email is not verified');
-    }
-
     const { password: hashedPassword, ...sanitizedUser } = user;
 
     const isPasswordValid = await compare(password, hashedPassword);
 
-    if (!isPasswordValid) {
+    // Account state is only revealed to someone who already knows the password.
+    if (!isPasswordValid || !user.isActive) {
       throw new UnauthorizedException('Invalid credentials');
+    }
+
+    if (!user.isVerified) {
+      throw new UnauthorizedException('Email is not verified');
     }
 
     return sanitizedUser;
@@ -251,12 +258,10 @@ export class AuthService {
       },
     });
 
-    if (!user) {
-      throw new NotFoundException('User with this email does not exist');
-    }
-
-    if (!user.isVerified) {
-      throw new BadRequestException('Email is not verified');
+    // Same answer whether or not the account exists, so the endpoint cannot
+    // be used to find out which emails are registered.
+    if (!user || !user.isVerified) {
+      return { message: PASSWORD_RESET_SENT_MESSAGE };
     }
 
     const otp = this.generateOtp();
@@ -276,9 +281,10 @@ export class AuthService {
       },
     });
 
+    this.failedOtpAttempts.delete(`reset:${normalizedEmail}`);
     await this.mailService.sendPasswordResetOtp(user.email, otp);
 
-    return { message: 'OTP sent to your email' };
+    return { message: PASSWORD_RESET_SENT_MESSAGE };
   }
 
   // POST /auth/reset-password
@@ -297,12 +303,8 @@ export class AuthService {
       },
     });
 
-    if (!user) {
-      throw new NotFoundException('User with this email does not exist');
-    }
-
-    if (!user.passwordResetOtp) {
-      throw new BadRequestException('No password reset OTP found');
+    if (!user?.passwordResetOtp) {
+      throw new BadRequestException(INVALID_CODE_MESSAGE);
     }
 
     if (user.passwordResetOtp.expiresAt.getTime() < Date.now()) {
@@ -314,8 +316,13 @@ export class AuthService {
     const isOtpValid = await compare(otp, user.passwordResetOtp.otpHash);
 
     if (!isOtpValid) {
-      throw new BadRequestException('Invalid OTP');
+      await this.recordFailedOtpAttempt(`reset:${normalizedEmail}`, () =>
+        this.db.passwordResetOtp.deleteMany({ where: { userId: user.id } }),
+      );
+      throw new BadRequestException(INVALID_CODE_MESSAGE);
     }
+
+    this.failedOtpAttempts.delete(`reset:${normalizedEmail}`);
 
     const passwordHash = await hash(newPassword, 10);
 
@@ -348,6 +355,21 @@ export class AuthService {
   // ==========================================
   // PRIVATE HELPER METHODS
   // ==========================================
+
+  private async recordFailedOtpAttempt(
+    key: string,
+    invalidateOtp: () => Promise<unknown>,
+  ) {
+    const attempts = (this.failedOtpAttempts.get(key) ?? 0) + 1;
+
+    if (attempts >= this.maxOtpAttempts) {
+      this.failedOtpAttempts.delete(key);
+      await invalidateOtp();
+      return;
+    }
+
+    this.failedOtpAttempts.set(key, attempts);
+  }
 
   private generateOtp(): string {
     return randomInt(0, 1000000).toString().padStart(6, '0');

@@ -41,14 +41,16 @@
 - **Required:** set the same random secret as `INTERNAL_API_KEY` (AI) and `FASTAPI_INTERNAL_API_KEY` (backend) in both Vercel projects.
 - **Tests:** `tests/test_security.py` (6 auth tests), `fastapi.constants.spec.ts` (2).
 
-### H6 — Auth OTP brute force · High · **Mitigated, open**
+### H6 — Auth OTP brute force · High · **Fixed (2026-12-15)**
+- **Fix:** after 5 wrong guesses the code is deleted and the user must request a new one (`AuthService.recordFailedOtpAttempt`). The counter is per server instance, but deleting the code holds across instances.
 - **Where:** `auth.service.ts` verify-email and reset-password.
 - **Issue:** 6-digit OTP, 10-minute TTL, no per-account attempt counter. Interview OTPs already limit attempts to 5; auth OTPs do not.
 - **Mitigation:** per-IP `@Throttle` on `register` (5/min), `verify-email` (5/min), `resend-otp` (3/min), `login` (10/min), `forgot-password` (3/min), `reset-password` (5/min).
 - **Remaining:** an attacker rotating IPs can still guess. The throttler is also in memory (M5).
 - **Recommended fix (needs a migration):** add an attempt counter on the OTP record and invalidate the OTP after 5 failed attempts, as the interview flow does.
 
-### H7 — Next.js critical advisory · High (npm: critical) · **Open**
+### H7 — Next.js critical advisory · High (npm: critical) · **Fixed (2026-12-15)**
+- **Fix:** `next` and `eslint-config-next` pinned to `16.5.1`; frontend `npm audit --omit=dev` reports 0 vulnerabilities.
 - **Where:** `hyrvanta-frontend/package.json` (`next` pinned to `16.1.6`). `postcss` and `sharp` advisories come through Next.
 - **Fix:** upgrade to `next@16.5.1` or later, then run lint, build and a smoke test. It is outside the pinned version, so it needs owner approval. Exploitability for this app was not verified.
 
@@ -68,18 +70,20 @@
 - **Fix:** every redirect hop is checked with `_assert_safe_url`; `0.0.0.0/8` and `::ffff:0:0/96` added to the blocked networks.
 - **Tests:** `test_security.py` (2 tests).
 
-### M4 — Global skills catalogue · Medium · **Open (owner decision)**
+### M4 — Global skills catalogue · Medium · **Fixed (2026-12-15)**
+Renaming or deleting a skill is refused when another company's job uses it (`SkillsService.assertNotSharedWithOtherCompanies`). Creating skills stays open to recruiters.
 Any recruiter can create, update or delete skills shared by all companies. Options: make skills read-only for recruiters and add an admin role, or make skills per-company.
 
 ### M5 — In-memory throttler storage · Medium · **Open**
 On Vercel serverless, each instance has its own counters, so limits are weaker than configured. Use a shared store (for example Redis/Upstash) for `ThrottlerModule`.
 
-### M7 — Vulnerable dependencies · Medium · **Partially fixed**
+### M7 — Vulnerable dependencies · Medium · **Partially fixed (nodemailer upgraded to 10.6.7 on 2026-12-15; `effect` via prisma remains)**
 - **Backend:** `npm audit fix` (no `--force`) fixed axios, body-parser, follow-redirects, form-data, js-yaml, multer, ws, proxy-addr, valibot.
 - **Remaining (production):** `nodemailer` ≤10.1.3 (fix is 10.x, major) and `effect` via `prisma`/`@prisma/config` (npm suggests a downgrade to prisma 6, which is not acceptable). The app does not use nodemailer's `raw` option or address-list parsing of untrusted input in the reviewed code; upgrade anyway.
 - **Frontend:** see H7.
 
-### M8 — Signup password in sessionStorage · Medium · **Open**
+### M8 — Signup password in sessionStorage · Medium · **Fixed (2026-12-15)**
+Signup keeps only the email; `POST /auth/verify-email` now sets the session cookie, so the password is never stored or re-sent.
 `components/auth/SignupForm.tsx` stores the plaintext password under `PENDING_SIGNUP_KEY` so it can resend after OTP, and logs the response with `console.log`. Any XSS on the origin can read it. Recommended: keep only the email, and have the backend resend the OTP without needing the password.
 
 ### M9 — Failing unit tests · Medium (reliability) · **Open**
@@ -89,20 +93,20 @@ See `BUG_AUDIT.md`.
 
 | # | Finding | Where |
 |---|---|---|
-| L1 | No security headers (helmet) | `main.ts` |
-| L2 | Account enumeration in register, forgot-password, login messages | `auth.service.ts` |
-| L3 | Deactivated users can log in (recruiter guard blocks them afterwards) | `local.strategy.ts` |
-| L4 | `UpdateUserDto` allows changing `role` and `email` | `users/dto/update-user.dto.ts` |
-| L5 | Unescaped values in HTML email templates (`companyName`, `jobTitle`, `jobLocation`, `salaryRange`, `candidateName`) | `mail.service.ts` |
-| L6 | Uploads trust the client MIME type; no magic-byte check | `common/helpers/resume-upload.ts` |
+| L1 | **Fixed:** `helmet()` in `main.ts` | `main.ts` |
+| L2 | **Mostly fixed:** forgot-password, resend-otp, verify and reset give the same answer for unknown emails; login reveals "not verified" only after a correct password. Register still says "Email is already registered". | `auth.service.ts` |
+| L3 | **Fixed:** login refuses inactive accounts, and `JwtAuthGuard` refuses tokens of inactive or deleted accounts | `auth.service.ts`, `jwt-auth.guard.ts` |
+| L4 | **Fixed:** DTO accepts only fullName, phone, isActive; password change has its own route that checks the current password | `users/dto/update-user.dto.ts` |
+| L5 | **Fixed (escapeHtml):** Unescaped values in HTML email templates (`companyName`, `jobTitle`, `jobLocation`, `salaryRange`, `candidateName`) | `mail.service.ts` |
+| L6 | **Fixed:** `ResumeContentPipe` checks PDF/DOC/DOCX signatures | `common/helpers/resume-upload.ts` |
 | L7 | AI resume upload reads the whole file without a size limit | `hyrvanta-ai` resume route |
-| L8 | Upstream AI error messages are returned in 400 responses | `fastapi.service.ts` `handleError` |
+| L8 | **Fixed:** generic message to clients, details only in logs | `fastapi.service.ts` `handleError` |
 | L9 | Worker signature verified against `JSON.stringify(req.body)` rather than the raw body (reliability; needs verification) | `worker.controller.ts` |
 | L10 | Local dev `.env` points to a remote Supabase database and the production AI service | `.env` (values not shown) |
-| L11 | Email address passed in the URL query on `/verify-email` | frontend |
-| L12 | JWTs not revoked on logout or password reset (1-day expiry) | auth |
+| L11 | **Fixed:** email handed over in sessionStorage | frontend |
+| L12 | **Partly fixed:** tokens stop working when the account is deactivated or deleted. Revoking on logout or password change still needs a token-version column (migration). | auth |
 | L13 | ffmpeg runs on downloaded media; HLS playlists could reference local files (needs verification) | `media_processor.py` |
-| L14 | `ThrottlerGuard` is registered as `APP_GUARD` inside `InterviewModule` but applies app-wide; move it to `AppModule` for clarity | `interview.module.ts` |
+| L14 | **Fixed:** moved to `AppModule`. Was: `ThrottlerGuard` is registered as `APP_GUARD` inside `InterviewModule` but applies app-wide; move it to `AppModule` for clarity | `interview.module.ts` |
 
 ## Scanners
 

@@ -1,6 +1,4 @@
 import { Module } from '@nestjs/common';
-import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
-import { APP_GUARD } from '@nestjs/core';
 import { AuthModule } from '../auth/auth.module';
 import { RecruiterRoleGuard } from '../company/guards/recruiter-role.guard';
 import { DatabaseModule } from '../../database/database.module';
@@ -23,14 +21,6 @@ import { QStashModule } from '../../common/infrastructure/qstash/qstash.module';
     AuthModule,
     UsersModule,
     // Rate limiting for public OTP endpoints.
-    // Default: 20 req/min per IP — individual endpoints override this via @Throttle().
-    ThrottlerModule.forRoot([
-      {
-        name: 'default',
-        ttl: 60_000,
-        limit: 20,
-      },
-    ]),
     ProcessingModule,
     QStashModule,
   ],
@@ -47,11 +37,6 @@ import { QStashModule } from '../../common/infrastructure/qstash/qstash.module';
     InterviewEvaluationService,
     RecruiterRoleGuard,
     InterviewSessionGuard,
-    // Apply ThrottlerGuard to all routes in this module.
-    {
-      provide: APP_GUARD,
-      useClass: ThrottlerGuard,
-    },
   ],
   exports: [InterviewService, InterviewQuestionService, InterviewSessionGuard],
 })

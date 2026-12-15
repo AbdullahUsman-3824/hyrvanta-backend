@@ -9,6 +9,7 @@ import {
 } from 'express';
 import { AppModule } from './app.module';
 import cookieParser from 'cookie-parser';
+import helmet from 'helmet';
 import {
   createCsrfOriginGuard,
   isOriginAllowed,
@@ -29,6 +30,9 @@ async function bootstrap() {
       'CORS_ORIGIN is not set: cross-origin requests will be refused in production.',
     );
   }
+
+  // Security headers. This server only returns JSON, so the default CSP is safe.
+  app.use(helmet());
 
   // JSON parser
   app.use(

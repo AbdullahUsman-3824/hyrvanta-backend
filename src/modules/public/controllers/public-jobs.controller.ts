@@ -14,7 +14,10 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Express } from 'express';
 import { parseMultipartJson } from '../../../common/helpers/parse-multipart-json';
-import { RESUME_UPLOAD_OPTIONS } from '../../../common/helpers/resume-upload';
+import {
+  RESUME_UPLOAD_OPTIONS,
+  ResumeContentPipe,
+} from '../../../common/helpers/resume-upload';
 import { PublicJobApplicationDto } from '../dto/public-job-application.dto';
 import { PublicJobsQueryDto } from '../dto/public-jobs-query.dto';
 import { PublicJobsService } from '../services/public-jobs.service';
@@ -53,7 +56,7 @@ export class PublicJobsController {
   @UseInterceptors(FileInterceptor('file', RESUME_UPLOAD_OPTIONS))
   async applyWithParsedData(
     @Param('jobSlug') jobSlug: string,
-    @UploadedFile() file: Express.Multer.File,
+    @UploadedFile(ResumeContentPipe) file: Express.Multer.File,
     @Body('data') rawData: string,
   ) {
     if (!file) {

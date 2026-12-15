@@ -4,10 +4,11 @@ import {
   NotFoundException,
   ConflictException,
 } from '@nestjs/common';
-import { hash } from 'bcrypt';
+import { compare, hash } from 'bcrypt';
 import { Prisma } from '@prisma/client';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
+import { ChangePasswordDto } from './dto/change-password.dto';
 import { DatabaseService } from '../../database/database.service';
 
 const userPublicSelect = {
@@ -67,51 +68,17 @@ export class UsersService {
 
   // PATCH /users/:id
   async update(id: string, updateUserDto: UpdateUserDto) {
-    const user = await this.db.user.findUnique({
-      where: { id },
-      select: { id: true },
-    });
-
-    if (!user) {
-      throw new NotFoundException(`User with id ${id} not found`);
-    }
-
-    const normalizedEmail = updateUserDto.email
-      ? this.normalizeEmail(updateUserDto.email)
-      : undefined;
-
-    if (normalizedEmail) {
-      const existingUser = await this.db.user.findFirst({
-        where: {
-          email: normalizedEmail,
-          id: { not: id },
-        },
-        select: { id: true },
-      });
-
-      if (existingUser) {
-        throw new BadRequestException('Email is already registered');
-      }
-    }
-
-    const hashedPassword = updateUserDto.password
-      ? await hash(updateUserDto.password, 10)
-      : undefined;
-
     try {
       return await this.db.user.update({
         where: { id },
         data: {
-          ...updateUserDto,
-          ...(normalizedEmail ? { email: normalizedEmail } : {}),
-          ...(hashedPassword ? { password: hashedPassword } : {}),
+          fullName: updateUserDto.fullName,
+          phone: updateUserDto.phone,
+          isActive: updateUserDto.isActive,
         },
         select: userPublicSelect,
       });
     } catch (error: unknown) {
-      if (this.hasPrismaErrorCode(error, 'P2002')) {
-        throw new BadRequestException('Email is already registered');
-      }
       if (this.hasPrismaErrorCode(error, 'P2025')) {
         throw new NotFoundException(`User with id ${id} not found`);
       }
@@ -151,6 +118,33 @@ export class UsersService {
       }
       throw error;
     }
+  }
+
+  // PATCH /users/:id/password
+  async changePassword(id: string, dto: ChangePasswordDto) {
+    const user = await this.db.user.findUnique({
+      where: { id },
+      select: { id: true, password: true },
+    });
+
+    if (!user) {
+      throw new NotFoundException(`User with id ${id} not found`);
+    }
+
+    const isCurrentPasswordValid = await compare(
+      dto.currentPassword,
+      user.password,
+    );
+    if (!isCurrentPasswordValid) {
+      throw new BadRequestException('Current password is incorrect');
+    }
+
+    await this.db.user.update({
+      where: { id },
+      data: { password: await hash(dto.newPassword, 10) },
+    });
+
+    return { message: 'Password updated' };
   }
 
   // ==========================================

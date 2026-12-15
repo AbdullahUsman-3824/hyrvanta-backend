@@ -10,7 +10,10 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import { requireCompanyId } from '../../common/helpers/require-company-id';
+import { User } from '../auth/decorators/user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import type { JwtPayload } from '../auth/interfaces/jwt-payload.interface';
 import { RecruiterRoleGuard } from '../company/guards/recruiter-role.guard';
 import { CreateSkillDto } from './dto/create-skill.dto';
 import { FindSkillsDto } from './dto/find-skills.dto';
@@ -51,13 +54,21 @@ export class SkillsController {
   update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() updateSkillDto: UpdateSkillDto,
+    @User() user: JwtPayload,
   ) {
-    return this.skillsService.update(id, updateSkillDto);
+    return this.skillsService.update(
+      id,
+      updateSkillDto,
+      requireCompanyId(user),
+    );
   }
 
   // Delete Skill
   @Delete(':id')
-  remove(@Param('id', ParseUUIDPipe) id: string) {
-    return this.skillsService.remove(id);
+  remove(
+    @Param('id', ParseUUIDPipe) id: string,
+    @User() user: JwtPayload,
+  ) {
+    return this.skillsService.remove(id, requireCompanyId(user));
   }
 }

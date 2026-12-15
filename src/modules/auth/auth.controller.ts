@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Post, Res, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import type { Response } from 'express';
+import type { CookieOptions, Response } from 'express';
 import { UsersService } from '../users/users.service';
 import { AuthService } from './auth.service';
 import { User } from './decorators/user.decorator';
@@ -14,6 +14,14 @@ import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { LocalAuthGuard } from './guards/local-auth.guard';
 import type { AuthenticatedUser } from './interfaces/authenticated-user.interface';
 import type { JwtPayload } from './interfaces/jwt-payload.interface';
+
+const AUTH_COOKIE_OPTIONS: CookieOptions = {
+  httpOnly: true,
+  sameSite: 'none',
+  secure: true,
+  maxAge: 7 * 24 * 60 * 60 * 1000,
+  path: '/',
+};
 
 @Controller('auth')
 export class AuthController {
@@ -32,11 +40,19 @@ export class AuthController {
   // Verify Email
   @Post('verify-email')
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
-  verifyEmail(@Body() verifyEmailDto: VerifyEmailDto) {
-    return this.authService.verifyEmail(
-      verifyEmailDto.email,
-      verifyEmailDto.otp,
-    );
+  async verifyEmail(
+    @Body() verifyEmailDto: VerifyEmailDto,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const { access_token, message, user } =
+      await this.authService.verifyEmail(
+        verifyEmailDto.email,
+        verifyEmailDto.otp,
+      );
+
+    res.cookie('token', access_token, AUTH_COOKIE_OPTIONS);
+
+    return { message, user };
   }
 
   // Resend Verification OTP
@@ -62,13 +78,7 @@ export class AuthController {
     const { access_token, user: userData } =
       await this.authService.login(authenticatedUser);
 
-    res.cookie('token', access_token, {
-      httpOnly: true,
-      sameSite: 'none',
-      secure: true,
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-      path: '/',
-    });
+    res.cookie('token', access_token, AUTH_COOKIE_OPTIONS);
 
     return { user: userData };
   }

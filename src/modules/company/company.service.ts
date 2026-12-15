@@ -7,6 +7,7 @@ import {
 import { randomUUID } from 'crypto';
 import { JobStatus, Prisma } from '@prisma/client';
 import { DatabaseService } from '../../database/database.service';
+import { DashboardService } from '../dashboard/dashboard.service';
 import { SupabaseService } from '../../database/supabase.service';
 import {
   PublicCompaniesQueryDto,
@@ -75,6 +76,7 @@ export class CompanyService {
     private readonly db: DatabaseService,
     private readonly usersService: UsersService,
     private readonly supabase: SupabaseService,
+    private readonly dashboardService: DashboardService,
   ) {}
 
   // ==========================================
@@ -457,36 +459,16 @@ export class CompanyService {
       throw new NotFoundException('Company not found');
     }
 
-    // ---- REAL data: derived from the Job table ----
-    const [activeJobs, totalJobsPosted] = await Promise.all([
-      this.db.job.count({
-        where: {
-          companyId,
-          status: JobStatus.OPEN,
-          applicationDeadline: { gte: new Date() },
-        },
-      }),
-      this.db.job.count({
-        where: { companyId },
-      }),
-    ]);
-
-    // ---- DUMMY data: hardcoded until Application/Interview/Hire models exist ----
-    // Swap these out once you have the relevant tables to query from.
-    const dummyStats = {
-      totalApplicants: 4258,
-      totalShortlisted: 486,
-      totalInterviews: 221,
-      totalHires: 137,
-      avgResponseTimeHours: 14,
-      avgTimeToHireDays: 8.4,
-      candidateRating: 4.7,
-    };
+    const stats = await this.dashboardService.getHiringStats(companyId);
 
     return {
-      activeJobs,
-      totalJobsPosted,
-      ...dummyStats,
+      activeJobs: stats.activeJobs,
+      totalJobsPosted: stats.totalJobs,
+      totalApplicants: stats.totalApplicants,
+      totalShortlisted: stats.shortlisted,
+      totalInterviews: stats.interviewing,
+      totalHires: stats.hired,
+      avgTimeToHireDays: stats.avgDaysToHire,
     };
   }
 
